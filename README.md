@@ -114,3 +114,7 @@ npm test
 npm run typecheck
 npm pack --dry-run
 ```
+
+### Sender restrictions
+
+Choose a key that allows the number or channel configured in `EASYHOOK_FROM`. A 403 `sender_not_allowed` means the organization must grant that sender in **API → Edit API key**, or you must configure a permitted sender. Check `GET /v1/senders` with the same key. The recipient allowlist is separate. The server preserves the API response and never retries with another sender.

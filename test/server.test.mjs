@@ -191,3 +191,24 @@ test("organization mode reads unregistered contacts and sends only through the f
     globalThis.fetch = originalFetch;
   }
 });
+
+test("returns the sender restriction and original diagnostics without falling back", async (t) => {
+  const payload = { error: "sender_not_allowed", retryable: false, delivery_state: "not_sent", request_id: "qa" };
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(payload, { status: 403 }));
+  const server = createServer(loadConfig({ EASYHOOK_API_KEY: "eh_live_test", EASYHOOK_FROM: "14155550111", EASYHOOK_ALLOWED_TO: "14155550112" }));
+  const [left, right] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "easyhook-mcp-test", version: "1.0.0" });
+  await server.connect(right);
+  try {
+    await client.connect(left);
+    const result = await client.callTool({ name: "send_text", arguments: { to: "14155550112", body: "qa" } });
+    assert.equal(result.isError, true);
+    const error = JSON.parse(result.content[0].text);
+    assert.match(error.error, /sender_not_allowed.*EASYHOOK_FROM/);
+    assert.deepEqual(error.response, payload);
+    assert.equal(fetch.mock.callCount(), 1);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});

@@ -5,7 +5,9 @@ export class EasyhookApiError extends Error {
     public readonly status: number,
     public readonly payload: unknown,
   ) {
-    super(`Easyhook API request failed with status ${status}`);
+    super(status === 403 && payload && typeof payload === "object" && "error" in payload && payload.error === "sender_not_allowed"
+      ? "sender_not_allowed (403) · This key cannot use that number or channel. Check EASYHOOK_FROM and the key’s permitted senders in Easyhook."
+      : `Easyhook API request failed with status ${status}`);
     this.name = "EasyhookApiError";
   }
 }
