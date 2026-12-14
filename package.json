@@ -1,6 +1,6 @@
 {
   "name": "easyhook-mcp-server",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "MCP server for scoped Easyhook messaging and conversation access from AI agents.",
   "type": "module",
   "license": "MIT",
@@ -31,6 +31,7 @@
   },
   "files": [
     "dist",
+    "CHANGELOG.md",
     "README.md",
     "LICENSE"
   ],
