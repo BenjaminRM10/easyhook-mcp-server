@@ -461,3 +461,36 @@ test("inbound WhatsApp PDF messages normalize asset_id/mimeType and download exa
     await rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("mailbox threads preserve opaque cursors, addresses, and contact restrictions", async () => {
+  const from = "inbox@example.org", contact = "user+qa@example.org", thread_id = "a/+b=";
+  const before = "mail_" + "a".repeat(90);
+  const calls = [];
+  await withTestClient({
+    EASYHOOK_FROM: from, EASYHOOK_CONTACT_ACCESS: "allowlist",
+    EASYHOOK_CONTACTS: JSON.stringify([{ id: contact.toUpperCase(), name: "QA" }]),
+  }, async (input) => {
+    const url = new URL(input);
+    calls.push(url);
+    assert.equal(url.searchParams.get("from"), from);
+    if (url.pathname === "/v1/conversations") {
+      assert.equal(url.searchParams.get("before"), before);
+      return Response.json({ conversations: [
+        { contact: { id: contact }, thread_id }, { contact: { id: "hidden@example.org" } }
+      ] });
+    }
+    assert.equal(url.pathname, "/v1/conversations/user%2Bqa%40example.org/messages");
+    assert.equal(url.searchParams.get("thread_id"), thread_id);
+    return Response.json({ messages: [{ subject: "QA", attachments: [{ media_asset_id: "asset" }] }] });
+  }, async client => {
+    const list = await client.callTool({ name: "list_conversations", arguments: { from, before } });
+    const { conversations } = JSON.parse(list.content[0].text);
+    assert.equal(conversations.length, 1);
+    assert.equal(conversations[0].thread_id, thread_id);
+    const read = (contact) => client.callTool({ name: "get_recent_messages", arguments: { from, contact, thread_id } });
+    const result = await read(conversations[0].contact.id);
+    assert.equal(JSON.parse(result.content[0].text).messages[0].attachments[0].media_asset_id, "asset");
+    assert.equal((await read("hidden@example.org")).isError, true);
+    assert.equal(calls.length, 2);
+  });
+});

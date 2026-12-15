@@ -88,8 +88,8 @@ Restart the MCP client after changing configuration.
 - `upsert_contact` — Idempotently update Easyhook-local WhatsApp contact `full_name` / `preferred_name`.
 
 ### Conversations & Messages
-- `list_conversations` — List recent conversations with cursor pagination (`before`) and 24-hour `service_window`.
-- `get_recent_messages` — Read messages in a conversation (oldest to newest) including `media_asset_id` for attachments.
+- `list_conversations` — List WhatsApp conversations or synchronized Gmail, Outlook and IMAP threads. Copy `pagination.next_cursor` into `before`. The 24-hour `service_window` applies only to WhatsApp.
+- `get_recent_messages` — Read messages in a conversation (oldest to newest). For mail, pass the mailbox address in `from`, the listed `contact.id` in `contact`, and optionally `thread_id` for one thread. Read `subject`, `from`, `to`, `text` and `attachments`. Download stored attachments with `media_asset_id` and `media:read`. Both reads require an authorized sender and `messages:read`. In allowlist mode use the contact's email as `id` in `EASYHOOK_CONTACTS`.
 - `wait_for_message` — Long-poll up to 300s for inbound messages using `after_id` (not billed).
 - `send_text` — Send standard, scheduled (`at`, `expires_at`, `client_reference`), or humanized text across channels.
 - `send_media` — Send media by reusable `media_name`, provider `id`, or public HTTPS `link`.
