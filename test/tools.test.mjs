@@ -392,3 +392,72 @@ test("templates, scheduled messages, consent, contacts, email, telecom, live cha
     assert.equal(JSON.parse(lc.content[0].text).identity_token, "tok");
   });
 });
+
+test("inbound WhatsApp PDF messages normalize asset_id/mimeType and download exact PDF bytes", async () => {
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "easyhook-mcp-pdf-"));
+  const realPdf = Buffer.from(
+    "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n",
+    "utf8",
+  );
+  try {
+    await withTestClient({ EASYHOOK_DOWNLOAD_DIR: tmpDir }, async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/v1/conversations/5215660069997/messages") {
+        // Legacy API payload shape observed on inbound WhatsApp PDFs (asset_id + mimeType, no download_url).
+        return Response.json({
+          from: "5218661479075",
+          contact: "5215660069997",
+          messages: [{
+            id: "wamid.pdf.in.1",
+            direction: "in",
+            type: "document",
+            text: "comprobante.pdf",
+            media: {
+              id: "meta-raw-id-999",
+              asset_id: "asset-inbound-pdf-1",
+              mimeType: "application/pdf",
+              filename: "comprobante.pdf",
+            },
+            timestamp: "2026-11-23T15:41:31.000Z",
+          }],
+        });
+      }
+      if (url.pathname === "/v1/media/asset-inbound-pdf-1/download") {
+        return new Response(realPdf, {
+          status: 200,
+          headers: {
+            "content-type": "application/pdf",
+            "content-disposition": 'inline; filename="comprobante.pdf"',
+          },
+        });
+      }
+      return Response.json({ error: "media_asset_not_found" }, { status: 404 });
+    }, async (client) => {
+      const recent = await client.callTool({
+        name: "get_recent_messages",
+        arguments: { contact: "5215660069997", limit: 10 },
+      });
+      assert.equal(recent.isError, undefined);
+      const parsed = JSON.parse(recent.content[0].text);
+      const media = parsed.messages[0].media;
+      assert.equal(media.media_asset_id, "asset-inbound-pdf-1");
+      assert.equal(media.mime_type, "application/pdf");
+      assert.equal(media.download_url, "https://api.easyhook.dev/v1/media/asset-inbound-pdf-1/download");
+
+      const downloaded = await client.callTool({
+        name: "download_media",
+        arguments: { media_asset_id: media.media_asset_id, include_base64: true },
+      });
+      assert.equal(downloaded.isError, undefined);
+      const meta = JSON.parse(downloaded.content[0].text);
+      assert.equal(meta.ok, true);
+      assert.equal(meta.mime_type, "application/pdf");
+      assert.equal(meta.filename, "comprobante.pdf");
+      assert.equal(meta.size_bytes, realPdf.byteLength);
+      assert.equal(Buffer.from(meta.content_base64, "base64").equals(realPdf), true);
+      assert.equal((await readFile(meta.saved_to)).equals(realPdf), true);
+    });
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true });
+  }
+});

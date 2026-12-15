@@ -26,7 +26,7 @@ export function registerConversationTools(server: McpServer, client: EasyhookCli
         limit: requestLimit,
         before,
       }));
-      return filterAndAnnotateConversations(response, config, limit);
+      return normalizeConversationMediaPayload(filterAndAnnotateConversations(response, config, limit), config.baseUrl);
     }),
   );
 
@@ -46,11 +46,12 @@ export function registerConversationTools(server: McpServer, client: EasyhookCli
     async ({ contact, from, limit, before }) => execute(async () => {
       const sender = resolveSender(config, from);
       const allowedContact = requireAllowedRecipient(config, contact);
-      return client.get(`/v1/conversations/${encodeURIComponent(allowedContact)}/messages`, compactStrings({
+      const response = await client.get(`/v1/conversations/${encodeURIComponent(allowedContact)}/messages`, compactStrings({
         from: sender,
         limit: String(limit),
         before,
       }));
+      return normalizeConversationMediaPayload(response, config.baseUrl);
     }),
   );
 
@@ -74,7 +75,7 @@ export function registerConversationTools(server: McpServer, client: EasyhookCli
     async ({ contact, from, after_id, after, timeout_seconds, limit }) => execute(async () => {
       const sender = resolveSender(config, from);
       const allowedContact = requireAllowedRecipient(config, contact);
-      return client.get(
+      const response = await client.get(
         `/v1/conversations/${encodeURIComponent(allowedContact)}/messages/wait`,
         compactStrings({
           from: sender,
@@ -85,6 +86,7 @@ export function registerConversationTools(server: McpServer, client: EasyhookCli
         }),
         timeout_seconds * 1_000 + 15_000,
       );
+      return normalizeConversationMediaPayload(response, config.baseUrl);
     }),
   );
 }
@@ -113,4 +115,52 @@ function filterAndAnnotateConversations(response: unknown, config: EasyhookConfi
     })
     .slice(0, limit);
   return { ...response, conversations };
+}
+
+function normalizeConversationMediaPayload(payload: unknown, baseUrl: string): unknown {
+  if (!isRecord(payload)) return payload;
+  let changed = false;
+  const next: Record<string, unknown> = { ...payload };
+
+  if (Array.isArray(payload.messages)) {
+    next.messages = payload.messages.map((message) => normalizeMessageMedia(message, baseUrl));
+    changed = true;
+  }
+  if (Array.isArray(payload.conversations)) {
+    next.conversations = payload.conversations.map((conversation) => {
+      if (!isRecord(conversation) || !isRecord(conversation.last_message)) return conversation;
+      return {
+        ...conversation,
+        last_message: normalizeMessageMedia(conversation.last_message, baseUrl),
+      };
+    });
+    changed = true;
+  }
+  return changed ? next : payload;
+}
+
+function normalizeMessageMedia(message: unknown, baseUrl: string): unknown {
+  if (!isRecord(message) || !isRecord(message.media)) return message;
+  const media = message.media;
+  const assetId = readNonEmptyString(media.media_asset_id) ?? readNonEmptyString(media.asset_id);
+  const mimeType = readNonEmptyString(media.mime_type) ?? readNonEmptyString(media.mimeType);
+  const storageStatus = readNonEmptyString(media.storage_status);
+  const existingUrl = readNonEmptyString(media.download_url);
+  const downloadUrl = existingUrl ?? (
+    assetId && storageStatus !== "failed"
+      ? new URL(`/v1/media/${encodeURIComponent(assetId)}/download`, baseUrl).toString()
+      : null
+  );
+
+  const normalizedMedia: Record<string, unknown> = {
+    ...media,
+    ...(assetId && !readNonEmptyString(media.media_asset_id) ? { media_asset_id: assetId } : {}),
+    ...(mimeType && !readNonEmptyString(media.mime_type) ? { mime_type: mimeType } : {}),
+    ...(downloadUrl && !existingUrl ? { download_url: downloadUrl } : {}),
+  };
+  return { ...message, media: normalizedMedia };
+}
+
+function readNonEmptyString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
 }

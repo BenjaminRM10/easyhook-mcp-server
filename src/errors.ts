@@ -141,7 +141,7 @@ function apiErrorGuidance(
       };
     case "media_asset_not_found":
       return {
-        hint: "Media asset ID was not found in this organization. Call list_media for reusable assets, or get_recent_messages to inspect inbound media_asset_id values.",
+        hint: "Media asset ID was not found in this organization. Pass message.media.media_asset_id (or asset_id) from get_recent_messages—not Meta's raw message.media.id—or call list_media for reusable assets.",
         nextTool: "list_media",
       };
     case "media_name_already_exists":
