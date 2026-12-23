@@ -1,7 +1,8 @@
+import { selectWaba, wabaSelector } from "../waba.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { EasyhookClient } from "../client.js";
-import { resolveSender, type EasyhookConfig } from "../config.js";
+import type { EasyhookConfig } from "../config.js";
 import {
   compact,
   DESTRUCTIVE_ANNOTATIONS,
@@ -18,7 +19,6 @@ import {
   idempotencyKeySchema,
   paginationLimitSchema,
   paginationOffsetSchema,
-  senderOverrideSchema,
   templateCategorySchema,
 } from "../schemas.js";
 
@@ -29,7 +29,8 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
       title: "List WhatsApp templates",
       description: "List WhatsApp templates for the WABA behind the sender (GET /v1/templates). Compact by default (omits raw components); set verbose=true to inspect full component definitions. Supports status/category/search filters and pagination.",
       inputSchema: z.object({
-        from: senderOverrideSchema,
+        from: wabaSelector.from,
+        waba_id: wabaSelector.waba_id,
         status: z.string().min(1).max(64).optional().describe("Optional filter (e.g. APPROVED, PENDING, REJECTED)."),
         category: templateCategorySchema.optional(),
         search: z.string().min(1).max(128).optional().describe("Optional case-insensitive substring filter on template name."),
@@ -39,9 +40,9 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
       }).meta({ examples: [{ status: "APPROVED", search: "pedido" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ from, status, category, search, verbose, limit, offset }) => execute(async () => {
-      const sender = resolveSender(config, from);
-      const response = await client.get("/v1/templates", { from: sender });
+    async ({ from, waba_id, status, category, search, verbose, limit, offset }) => execute(async () => {
+      const selected = selectWaba(config, from, undefined, waba_id);
+      const response = await client.get("/v1/templates", selected);
       if (!isRecord(response) || !Array.isArray(response.templates)) return response;
       let templates = response.templates as unknown[];
       if (status) {
@@ -71,14 +72,14 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
       title: "Sync WhatsApp templates from Meta",
       description: "Pull current WhatsApp template statuses, quality scores, categories, and components from Meta into Easyhook (POST /v1/templates/sync).",
       inputSchema: z.object({
-        from: senderOverrideSchema,
+        ...wabaSelector,
         verbose: z.boolean().default(false).describe("Return full template components in response (default false for compact summary)."),
       }).meta({ examples: [{ from: "12025550100" }] }),
       annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
     },
-    async ({ from, verbose }) => execute(async () => {
-      const sender = resolveSender(config, from);
-      const response = await client.post("/v1/templates/sync", { from: sender });
+    async ({ from, phone_id, waba_id, verbose }) => execute(async () => {
+      const selected = selectWaba(config, from, phone_id, waba_id);
+      const response = await client.post("/v1/templates/sync", selected);
       if (!verbose && isRecord(response) && Array.isArray(response.templates)) {
         return {
           ...response,
@@ -118,18 +119,18 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
         parameter_format: z.enum(["POSITIONAL", "NAMED"]).default("POSITIONAL"),
         components: z.array(z.record(z.string(), z.unknown())).min(1).describe("Meta template components array."),
         message_send_ttl_seconds: z.number().int().min(30).max(2592000).optional().describe("Optional Meta message TTL in seconds."),
-        from: senderOverrideSchema,
+        ...wabaSelector,
         idempotency_key: idempotencyKeySchema,
       }).meta({ examples: [{ name: "ready", language: "en_US", category: "UTILITY", components: [{ type: "BODY", text: "Order ready" }] }] }),
       annotations: WRITE_ANNOTATIONS,
     },
-    async ({ name, language, category, parameter_format, components, message_send_ttl_seconds, from, idempotency_key }) =>
+    async ({ name, language, category, parameter_format, components, message_send_ttl_seconds, from, phone_id, waba_id, idempotency_key }) =>
       execute(async () => {
-        const sender = resolveSender(config, from);
+        const selected = selectWaba(config, from, phone_id, waba_id);
         return client.post(
           "/v1/templates",
           compact({
-            from: sender,
+            ...selected,
             name,
             language,
             category,
@@ -156,17 +157,17 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
         template_name: z.string().min(1).max(512).optional().describe("Optional: store as default send asset for this template name (requires template_language and media_type)."),
         template_language: z.string().min(2).max(32).optional().describe("Optional template language code."),
         media_type: z.enum(["image", "video", "document"]).optional().describe("Optional header media type when saving as default send asset."),
-        from: senderOverrideSchema,
+        ...wabaSelector,
       }).meta({ examples: [{ source_url: "https://example.org/header.png" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
-    async ({ source_url, file_path, file_name, file_type, file_base64, template_name, template_language, media_type, from }) =>
+    async ({ source_url, file_path, file_name, file_type, file_base64, template_name, template_language, media_type, from, phone_id, waba_id }) =>
       execute(async () => {
         const sourceCount = [source_url, file_path, file_base64].filter(Boolean).length;
         if (sourceCount !== 1) {
           throw new Error("invalid_template_media_source: Provide exactly one of source_url, file_path, or file_base64.");
         }
-        const sender = resolveSender(config, from);
+        const selected = selectWaba(config, from, phone_id, waba_id);
         let finalName = file_name;
         let finalType = file_type;
         let finalBase64 = file_base64;
@@ -181,7 +182,7 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
           throw new Error("missing_media_fields: file_name and file_type are required when providing file_base64.");
         }
         return client.post("/v1/templates/media", compact({
-          from: sender,
+          ...selected,
           source_url,
           file_name: finalName,
           file_type: finalType,
@@ -200,13 +201,13 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
       description: "Delete a WhatsApp template in Meta and remove its local Easyhook record (POST /v1/templates/delete).",
       inputSchema: z.object({
         template_id: z.string().min(1).max(256).describe("Easyhook local template row id from list_templates."),
-        from: senderOverrideSchema,
+        ...wabaSelector,
       }).meta({ examples: [{ template_id: "template-1" }] }),
       annotations: DESTRUCTIVE_ANNOTATIONS,
     },
-    async ({ template_id, from }) => execute(async () => {
-      const sender = resolveSender(config, from);
-      return client.post("/v1/templates/delete", { from: sender, template_id });
+    async ({ template_id, from, phone_id, waba_id }) => execute(async () => {
+      const selected = selectWaba(config, from, phone_id, waba_id);
+      return client.post("/v1/templates/delete", { ...selected, template_id });
     }),
   );
 }

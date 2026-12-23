@@ -96,6 +96,7 @@ export function registerConversationTools(server: McpServer, client: EasyhookCli
       inputSchema: z.object({
         contact: contactInputSchema,
         from: senderOverrideSchema,
+        verbose: z.boolean().default(false).describe("Include full inbound text instead of an 800-character preview."),
         after_id: z.string().min(1).max(512).optional().describe("Last processed provider message id (wamid). Strongly recommended; do not combine with 'after'."),
         after: isoTimestampSchema.optional().describe("ISO 8601 cursor when no message id is available. Do not combine with after_id."),
         timeout_seconds: z.number().int().min(1).max(300).default(60).describe("Wait duration in seconds (1-300, default 60)."),
@@ -105,7 +106,7 @@ export function registerConversationTools(server: McpServer, client: EasyhookCli
       }).meta({ examples: [{ contact: "12025550123", after_id: "wamid.1", timeout_seconds: 10 }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ contact, from, after_id, after, timeout_seconds, limit }) => execute(async () => {
+    async ({ contact, from, after_id, after, timeout_seconds, limit, verbose }) => execute(async () => {
       const sender = resolveSender(config, from);
       const allowedContact = requireAllowedRecipient(config, contact);
       const response = await client.get(
@@ -119,7 +120,7 @@ export function registerConversationTools(server: McpServer, client: EasyhookCli
         }),
         timeout_seconds * 1_000 + 15_000,
       );
-      return normalizeConversationMediaPayload(response, config.baseUrl);
+      return normalizeConversationMediaPayload(response, config.baseUrl, verbose);
     }),
   );
 }
@@ -177,7 +178,7 @@ function normalizeMessageMedia(input: unknown, baseUrl: string, maxText: number)
     ? { ...input, text: input.text.slice(0, maxText), text_truncated: true }
     : input;
   if (!isRecord(message.media)) return message;
-  const media = message.media;
+  const { providerUrl, provider_url, ...media } = message.media;
   const assetId = readNonEmptyString(media.media_asset_id) ?? readNonEmptyString(media.asset_id);
   const mimeType = readNonEmptyString(media.mime_type) ?? readNonEmptyString(media.mimeType);
   const storageStatus = readNonEmptyString(media.storage_status);

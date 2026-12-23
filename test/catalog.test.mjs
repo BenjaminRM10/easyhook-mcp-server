@@ -294,3 +294,81 @@ for (const operation of [purchase, disconnect]) {
     assert.throws(() => catalog(env), /Invalid EASYHOOK_APPROVAL_FILE/);
   });
 }
+
+test("account selectors work without default sender and never silently override conflicting identifiers", async t => {
+  const requests = [];
+  const { call } = await fixture(t, { EASYHOOK_FROM: "" }, async (url, init) => {
+    requests.push(init.body ? JSON.parse(init.body) : Object.fromEntries(url.searchParams));
+    return Response.json({ ok: true });
+  });
+  await call("list_templates", { waba_id: "biz" });
+  await call("list_flows", { phone_id: "ph" });
+  await call("get_consent_config", { waba_id: "biz" });
+  await call("sync_templates", { phone_id: "ph" });
+  await call("list_flow_submissions", { flow_id: "flow", phone_id: "ph", waba_id: "biz" }, true);
+  assert.deepEqual(requests, [{ waba_id: "biz" }, { phone_id: "ph" }, { waba_id: "biz" }, { phone_id: "ph" }]);
+});
+
+test("public route inventory matches catalog contracts, variants and canonical replacements", async t => {
+  const inventory = (await readFile(new URL("../docs/inventario.md", import.meta.url), "utf8")).split("## Fuera del contrato")[0];
+  const endpoints = [...inventory.matchAll(/^\| `([A-Z]+ \/v1\/[^\x60]+)` \|/gm)].map(m => m[1]);
+  const direct = new Set();
+  function cover(request) {
+    const route = endpoints.find(e => e === request)
+      ?? endpoints.find(e => new RegExp("^" + e.replace(/:\w+/g, "[^/]+") + "$").test(request));
+    assert.ok(route, request);
+    direct.add(route);
+  }
+  for (const [, method, path] of routes) if (method !== "LOCAL") cover(method + " /v1" + path);
+  cover("DELETE /v1/senders/12025550100");
+  cover("POST /v1/telecom/numbers/orders");
+  const { call } = await fixture(t, {}, async (url, init) => {
+    cover(init.method + " " + url.pathname);
+    const body = init.body && JSON.parse(init.body);
+    if (body?.channel === "sms") assert.equal(url.pathname, "/v1/messages/text");
+    if (body?.channel === "messenger") {
+      assert.equal(url.pathname, "/v1/messages/media");
+      assert.equal(body.type, "document");
+    }
+    if (url.pathname.endsWith("/sessions")) return Response.json({ access_token: "demo", refresh_token: "demo2" });
+    return Response.json({ ok: true });
+  });
+  await call("send_text", { to, body: "Test", delivery: "humanized" });
+  await call("send_text", { to, body: "Test", channel: "sms" });
+  await call("send_media", { to: "user_42", from: "page_1", type: "file", channel: "messenger", id: "remote" });
+  await call("save_email_draft", { draft_id: "draft", from: "a@example.org", to: "b@example.org", subject: "Demo", body: "Demo" });
+  for (const action of ["pre-accept", "accept", "decline", "hangup"]) {
+    await call("control_call", { action, call_id: "cid", endpoint_id: "e", sdp: "answer" });
+  }
+  await call("start_live_chat_session");
+  const conversation_id = "ehconv_example";
+  await call("get_live_chat_state", { conversation_id });
+  await call("get_live_chat_messages", { conversation_id });
+  await call("send_live_chat_message", { conversation_id, body: "Test", client_message_id: "visitor-01" });
+  await call("update_live_chat_message", { conversation_id, action: "typing", client_action_id: "visitor-02" });
+  assert.deepEqual(endpoints.filter(e => !direct.has(e)).sort(), [
+    "POST /v1/messages/channel/media", "POST /v1/messages/channel/text", "POST /v1/messages/send", "POST /v1/messages/sms",
+  ]);
+  assert.equal(direct.size, 100);
+});
+
+test("inbox and visitor previews retain attachment IDs and pagination, verbose restores full text", async t => {
+  const text = "x".repeat(3000);
+  const { call } = await fixture(t, {}, async url => {
+    if (url.pathname.endsWith("/sessions")) return Response.json({ access_token: "access", refresh_token: "refresh" });
+    if (url.pathname.includes("/current/")) return Response.json({ messages: [{ body: text }], next_after: "2030-01-01T00:00:00Z" });
+    return Response.json({ messages: [{ text }, { text, media: { asset_id: "a", providerUrl: "redact" } }], pagination: { has_more: true, next_cursor: "2030-01-01T00:00:00Z" } });
+  });
+  const page = await call("get_recent_messages", { contact: to, attachments_only: true });
+  assert.equal(page.messages.length, 1);
+  assert.equal(page.pagination.next_cursor, "2030-01-01T00:00:00Z");
+  assert.equal(page.messages[0].text.length, 800);
+  assert.equal(page.messages[0].media.media_asset_id, "a");
+  assert.equal(page.messages[0].media.providerUrl, undefined);
+  assert.equal((await call("get_recent_messages", { contact: to, verbose: true })).messages[0].text, text);
+  await call("start_live_chat_session");
+  const visitor = await call("get_live_chat_messages");
+  assert.equal(visitor.pagination.next_after, visitor.next_after);
+  assert.equal(visitor.messages[0].text_truncated, true);
+  assert.equal((await call("get_live_chat_messages", { verbose: true })).messages[0].body, text);
+});

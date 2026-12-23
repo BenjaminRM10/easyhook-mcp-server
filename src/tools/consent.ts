@@ -1,3 +1,4 @@
+import { selectWaba, wabaSelector } from "../waba.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { EasyhookClient } from "../client.js";
@@ -26,20 +27,6 @@ const consentCopySchema = z.object({
   opt_out_body: z.string().min(1).max(1024).optional(),
   footer: z.string().max(120).optional(),
 }).passthrough();
-
-const selector = {
-  from: senderOverrideSchema,
-  phone_id: z.string().trim().min(1).optional().describe("Alternative to from for an unlocked sender."),
-  waba_id: z.string().trim().min(1).optional().describe("Alternative to from for an unlocked business account."),
-};
-
-function selectWaba(config: EasyhookConfig, from?: string, phone_id?: string, waba_id?: string): Record<string, string> {
-  if ([from, phone_id, waba_id].filter(Boolean).length > 1) throw new Error("ambiguous_sender: Supply only one of from, phone_id or waba_id.");
-  if ((phone_id || waba_id) && config.lockSender) throw new Error("sender_locked: Omit phone_id and waba_id to use the configured sender.");
-  if (phone_id) return { phone_id };
-  if (waba_id) return { waba_id };
-  return { from: resolveSender(config, from) };
-}
 
 export function registerConsentTools(server: McpServer, client: EasyhookClient, config: EasyhookConfig): void {
   server.registerTool(
@@ -129,7 +116,7 @@ export function registerConsentTools(server: McpServer, client: EasyhookClient, 
       title: "Get WABA consent configuration",
       description: "Read WABA consent configuration: enabled state, auto_opt_in_enabled, custom opt-out keywords, and Flow copy (GET /v1/consent/config).",
       inputSchema: z.object({
-        ...selector,
+        ...wabaSelector,
       }).meta({ examples: [{ from: "12025550100" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
@@ -148,7 +135,7 @@ export function registerConsentTools(server: McpServer, client: EasyhookClient, 
         copy: consentCopySchema.optional(),
         auto_opt_in_enabled: z.boolean().optional().describe("When true, Easyhook automatically schedules the opt-in Flow 23h after a contact's first inbound message."),
         custom_keywords: z.array(z.string().min(1).max(80)).max(50).optional().describe("Additional business-specific opt-out phrases (fixed phrases always remain active)."),
-        ...selector,
+        ...wabaSelector,
       }).meta({ examples: [{ custom_keywords: ["BAJA"] }] }),
       annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
     },
@@ -172,7 +159,7 @@ export function registerConsentTools(server: McpServer, client: EasyhookClient, 
         copy: consentCopySchema.optional(),
         auto_opt_in_enabled: z.boolean().optional(),
         custom_keywords: z.array(z.string().min(1).max(80)).max(50).optional(),
-        ...selector,
+        ...wabaSelector,
       }).meta({ examples: [{ copy: { language: "es" } }] }),
       annotations: WRITE_ANNOTATIONS,
     },

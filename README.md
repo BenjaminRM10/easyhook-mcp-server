@@ -84,6 +84,8 @@ Every input schema includes an example in `examples`. Replace sample IDs with va
 
 Local lists use `limit` and `offset`. Copy `pagination.next_offset` until null. Conversations and messages use `before` with the unchanged `pagination.next_cursor`. Keep the same sender and filters even when a page is empty. Search and attachment filtering operate on one page per call. Allowlist overflow uses up to eight local cursors valid for five minutes. Long message previews have `text_truncated`. Repeat the same page with `verbose: true` for full text. Reads may be billed.
 
+For templates, Flows and consent settings, use one identifier from the schema. The server uses the default sender when omitted. Locked configurations reject alternate `waba_id` and `phone_id` selections.
+
 ## Tools
 
 ### Account, Senders & Contacts
