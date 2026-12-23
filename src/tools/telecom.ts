@@ -45,7 +45,7 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
     {
       title: "Get telecom and calling capabilities",
       description: "Inspect configured telephony providers (Telnyx, WhatsApp Calling), routing defaults, and contract versions (GET /v1/telecom/capabilities).",
-      inputSchema: z.object({}),
+      inputSchema: z.object({}).meta({ examples: [{}] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async () => execute(async () => client.get("/v1/telecom/capabilities")),
@@ -59,7 +59,7 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
       inputSchema: z.object({
         limit: paginationLimitSchema(25),
         offset: paginationOffsetSchema,
-      }),
+      }).meta({ examples: [{ limit: 5 }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ limit, offset }) => execute(async () => {
@@ -79,10 +79,10 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
         country_code: z.string().length(2).describe("Two-letter ISO country code (e.g. US, CA, MX)."),
         area_code: z.string().min(1).max(10).optional().describe("Optional area/region code (e.g. 81, 312)."),
         contains: z.string().min(1).max(15).optional().describe("Optional digits/pattern the number should contain."),
-        number_type: z.enum(["local", "toll_free", "mobile", "national"]).default("local"),
+        number_type: z.enum(["local", "toll_free", "mobile", "national", "shared_cost", "landline"]).default("local"),
         capabilities: z.array(telecomCapabilitySchema).optional().describe("Optional required capabilities filter."),
         limit: z.number().int().min(1).max(50).default(20),
-      }),
+      }).meta({ examples: [{ country_code: "MX", area_code: "81", limit: 5 }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ country_code, area_code, contains, number_type, capabilities, limit }) => execute(async () => {
@@ -108,7 +108,7 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
       inputSchema: z.object({
         phone_id: z.string().min(1).max(256).optional().describe("Telecom number ID or WhatsApp phone_id."),
         channel: z.enum(["phone", "whatsapp"]).optional().describe("Set 'whatsapp' when querying a WhatsApp phone_id."),
-      }),
+      }).meta({ examples: [{ phone_id: "phone-1", channel: "whatsapp" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ phone_id, channel }) => execute(async () =>
@@ -130,7 +130,7 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
         owner_admin_fallback: z.boolean().optional(),
         external_phone_strategy: z.enum(["round_robin", "random"]).optional(),
         destinations: z.array(callRouteDestinationSchema).max(20).optional(),
-      }),
+      }).meta({ examples: [{ phone_id: "phone-1", strategy: "round_robin", ring_timeout_seconds: 20 }] }),
       annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
     },
     async ({ phone_id, channel, strategy, ring_timeout_seconds, max_attempts, owner_admin_fallback, external_phone_strategy, destinations }) =>
@@ -158,10 +158,11 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
       inputSchema: z.object({
         from: senderOverrideSchema,
         phone_id: z.string().min(1).max(256).optional(),
-      }),
+      }).meta({ examples: [{ from: "12025550100" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ from, phone_id }) => execute(async () => {
+      if (phone_id && config.lockSender) throw new Error("sender_locked: Omit phone_id and use the configured sender.");
       const sender = phone_id ? undefined : resolveSender(config, from);
       return client.get("/v1/whatsapp/calling/settings", compactStrings({ from: sender, phone_id }));
     }),
@@ -178,10 +179,11 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
         callback_permission_status: z.enum(["ENABLED", "DISABLED"]).default("ENABLED"),
         from: senderOverrideSchema,
         phone_id: z.string().min(1).max(256).optional(),
-      }),
+      }).meta({ examples: [{ status: "DISABLED" }] }),
       annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
     },
     async ({ status, call_icon_visibility, callback_permission_status, from, phone_id }) => execute(async () => {
+      if (phone_id && config.lockSender) throw new Error("sender_locked: Omit phone_id and use the configured sender.");
       const sender = phone_id ? undefined : resolveSender(config, from);
       return client.patch(
         "/v1/whatsapp/calling/settings",
@@ -199,10 +201,11 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
         to: contactInputSchema,
         from: senderOverrideSchema,
         phone_id: z.string().min(1).max(256).optional(),
-      }),
+      }).meta({ examples: [{ to: "12025550123" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ to, from, phone_id }) => execute(async () => {
+      if (phone_id && config.lockSender) throw new Error("sender_locked: Omit phone_id and use the configured sender.");
       const sender = phone_id ? undefined : resolveSender(config, from);
       const recipient = requireAllowedRecipient(config, to);
       return client.get("/v1/whatsapp/calling/permissions", compactStrings({ from: sender, phone_id, to: recipient }));
@@ -220,10 +223,11 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
         from: senderOverrideSchema,
         phone_id: z.string().min(1).max(256).optional(),
         idempotency_key: idempotencyKeySchema,
-      }),
+      }).meta({ examples: [{ to: "12025550123", body: "May we call?" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, body, from, phone_id, idempotency_key }) => execute(async () => {
+      if (phone_id && config.lockSender) throw new Error("sender_locked: Omit phone_id and use the configured sender.");
       const sender = phone_id ? undefined : resolveSender(config, from);
       const recipient = requireAllowedRecipient(config, to);
       return client.post(
@@ -253,11 +257,12 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
         from: senderOverrideSchema,
         phone_id: z.string().min(1).max(256).optional(),
         idempotency_key: idempotencyKeySchema,
-      }),
+      }).meta({ examples: [{ to: "12025550123", channel: "phone", endpoint_id: "endpoint-1", max_duration_seconds: 120 }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, max_duration_seconds, channel, handler, endpoint_id, session, context, from, phone_id, idempotency_key }) =>
       execute(async () => {
+        if (phone_id && config.lockSender) throw new Error("sender_locked: Omit phone_id and use the configured sender.");
         const sender = resolveSender(config, from);
         const recipient = requireAllowedRecipient(config, to);
         const formattedTo = channel === "phone" && !recipient.startsWith("+") ? `+${recipient}` : recipient;
@@ -286,7 +291,7 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
       description: "Read normalized call state, duration, assignment, and failure diagnostics by call_id (GET /v1/calls/{id}).",
       inputSchema: z.object({
         call_id: z.string().min(1).max(256).describe("Call ID returned by start_call or call webhooks."),
-      }),
+      }).meta({ examples: [{ call_id: "call-1" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ call_id }) => execute(async () =>
@@ -301,7 +306,7 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
       description: "Poll for the remote SDP answer on an outbound WhatsApp call (GET /v1/calls/{id}/signaling).",
       inputSchema: z.object({
         call_id: z.string().min(1).max(256).describe("Outbound WhatsApp call ID."),
-      }),
+      }).meta({ examples: [{ call_id: "call-1" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ call_id }) => execute(async () =>
@@ -312,15 +317,15 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
   server.registerTool(
     "control_call",
     {
-      title: "Control an active or offered call",
-      description: "Execute a call control action: 'claim', 'pre-accept', 'accept', 'decline', or 'hangup' (POST /v1/calls/{id}/actions/{action}).",
+      title: "Claim, answer, decline or hang up a call",
+      description: "Claim an offered call with endpoint_id. For WhatsApp, pre-accept then accept with the same SDP answer. Decline routes to the next agent. Hangup ends the call.",
       inputSchema: z.object({
         call_id: z.string().min(1).max(256),
         action: z.enum(["claim", "pre-accept", "accept", "decline", "hangup"]),
         endpoint_id: z.string().min(1).max(256).optional().describe("Required for claim, pre-accept, accept, and decline."),
         sdp: z.string().min(1).optional().describe("SDP answer string (required for WhatsApp pre-accept and accept)."),
         idempotency_key: idempotencyKeySchema,
-      }),
+      }).meta({ examples: [{ call_id: "call-1", action: "claim", endpoint_id: "endpoint-1" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ call_id, action, endpoint_id, sdp, idempotency_key }) => execute(async () => {
@@ -349,12 +354,13 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
         user_id: z.string().min(1).max(256).optional().describe("Organization member user_id (provide exactly one of user_id or external_agent_id)."),
         external_agent_id: z.string().min(1).max(256).optional().describe("External agent identifier (for api/sip endpoints)."),
         status: z.enum(["available", "busy", "offline", "away"]).default("available"),
+        provider_credential_id: z.string().trim().min(1).max(256).optional().describe("Existing provider credential identifier for this endpoint."),
         provider_address: z.string().min(1).max(256).optional().describe("Validated SIP URI (e.g. sip:agent@example.com) for sip/Telnyx api endpoints."),
         metadata: z.record(z.string(), z.unknown()).optional(),
-      }),
+      }).meta({ examples: [{ kind: "api", endpoint_key: "desk-1", external_agent_id: "agent-1" }] }),
       annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
     },
-    async ({ endpoint_key, kind, user_id, external_agent_id, status, provider_address, metadata }) => execute(async () => {
+    async ({ endpoint_key, kind, user_id, external_agent_id, status, provider_credential_id, provider_address, metadata }) => execute(async () => {
       if (Boolean(user_id) === Boolean(external_agent_id)) {
         throw new Error("invalid_endpoint_identity: Provide exactly one of user_id or external_agent_id.");
       }
@@ -364,6 +370,7 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
         user_id,
         external_agent_id,
         status,
+        provider_credential_id,
         provider_address,
         metadata,
       }));
@@ -377,7 +384,7 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
       description: "Mint or refresh a short-lived Telnyx WebRTC JWT for an existing call endpoint (POST /v1/call-endpoints/{id}/token).",
       inputSchema: z.object({
         endpoint_id: z.string().min(1).max(256).describe("Endpoint ID returned by register_call_endpoint."),
-      }),
+      }).meta({ examples: [{ endpoint_id: "endpoint-1" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ endpoint_id }) => execute(async () =>

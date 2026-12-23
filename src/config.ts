@@ -33,6 +33,8 @@ export interface EasyhookConfig {
   contacts: readonly EasyhookContact[];
   baseUrl: string;
   downloadDir: string;
+  visitor?: { origin: string; publicKey: string; turnstile?: string; identity?: string };
+  onboardingFile?: string;
 }
 
 const PHONE_LIKE = /^\+?[\d\s().-]+$/;
@@ -84,6 +86,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EasyhookConfig
 
   return {
     apiKey,
+    ...(contactAccess === "organization" && !lockSender && env.EASYHOOK_CHAT_PUBLIC_KEY ? {
+      visitor: {
+        origin: required(env, "EASYHOOK_CHAT_ORIGIN"),
+        publicKey: required(env, "EASYHOOK_CHAT_PUBLIC_KEY"),
+        turnstile: env.EASYHOOK_CHAT_TURNSTILE_TOKEN,
+        identity: env.EASYHOOK_CHAT_IDENTITY_TOKEN,
+      },
+    } : {}),
+    onboardingFile: !lockSender ? env.EASYHOOK_ONBOARDING_FILE : undefined,
     from,
     channel,
     contactAccess,

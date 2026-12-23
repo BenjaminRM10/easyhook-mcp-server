@@ -31,7 +31,7 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
     "send_text",
     {
       title: "Send text message",
-      description: "Send an immediate, scheduled (with 'at'), or humanized text message across WhatsApp, SMS, Messenger, Instagram, Telegram, Mercado Libre, or TikTok. Can debit wallet; use idempotency_key for retries.",
+      description: "Send free text now or schedule with at. WhatsApp needs an open window, otherwise use send_template. Humanized delivery adds presence on WhatsApp, Messenger, Instagram or Telegram only. Standard also supports SMS, Mercado Libre and TikTok. Billable, use idempotency_key.",
       inputSchema: z.object({
         to: contactInputSchema,
         body: z.string().min(1).max(4096).describe("Text message body."),
@@ -43,7 +43,7 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
         client_reference: clientReferenceSchema,
         message_id: z.string().min(1).max(512).optional().describe("Optional inbound message id for humanized read/typing receipts."),
         idempotency_key: idempotencyKeySchema,
-      }),
+      }).meta({ examples: [{ to: "12025550123", body: "Hola", idempotency_key: "order-42" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, body, delivery, from, channel, at, expires_at, client_reference, message_id, idempotency_key }) =>
@@ -76,7 +76,7 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
     "send_media",
     {
       title: "Send media message",
-      description: "Send an image, video, audio, document, sticker, or file using reusable media_name (from upload_media/list_media), provider media id, or a public HTTPS link. Supports scheduling with 'at'. Can debit wallet.",
+      description: "Send an image, video, audio, document, sticker, or file using reusable media_name (from upload_media/list_media), provider media id, or a public HTTPS link. For a local Messenger/Instagram file use send_channel_file. Schedule with at except MMS. Billable.",
       inputSchema: z.object({
         to: contactInputSchema,
         type: mediaTypeSchema,
@@ -91,7 +91,7 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
         expires_at: isoTimestampSchema.optional().describe("Optional dispatch deadline strictly after 'at'."),
         client_reference: clientReferenceSchema,
         idempotency_key: idempotencyKeySchema,
-      }),
+      }).meta({ examples: [{ to: "12025550123", type: "document", media_name: "catalog" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, type, media_name, id, link, caption, filename, from, channel, at, expires_at, client_reference, idempotency_key }) =>
@@ -107,7 +107,7 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
           compact({
             from: sender,
             to: recipient,
-            type,
+            type: type === "file" ? "document" : type,
             media_name,
             id,
             link,
@@ -140,7 +140,7 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
         from: senderOverrideSchema,
         channel: messageChannelSchema.optional(),
         idempotency_key: idempotencyKeySchema,
-      }),
+      }).meta({ examples: [{ to: "12025550123", body: "¿Confirmas?", buttons: [{ type: "reply", title: "Sí", payload: "yes" }] }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, body, buttons, from, channel, idempotency_key }) => execute(async () => {
@@ -178,7 +178,7 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
         from: senderOverrideSchema,
         channel: z.enum(["messenger", "instagram"]).optional(),
         idempotency_key: idempotencyKeySchema,
-      }),
+      }).meta({ examples: [{ to: "user_42", from: "page_1", channel: "messenger", body: "Choose", quick_replies: [{ title: "Yes", payload: "yes" }] }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, body, quick_replies, from, channel, idempotency_key }) => execute(async () => {
@@ -205,7 +205,7 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
         from: senderOverrideSchema,
         channel: messageChannelSchema.optional(),
         idempotency_key: idempotencyKeySchema,
-      }),
+      }).meta({ examples: [{ to: "12025550123", message_id: "wamid.1", body: "Gracias" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, message_id, body, from, channel, idempotency_key }) => execute(async () => {
@@ -231,7 +231,7 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
         emoji: z.string().max(16).describe("Emoji character (e.g. '👍') or '' to remove reaction."),
         from: senderOverrideSchema,
         channel: messageChannelSchema.optional(),
-      }),
+      }).meta({ examples: [{ to: "12025550123", message_id: "wamid.1", emoji: "👍" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, message_id, emoji, from, channel }) => execute(async () => {
@@ -258,14 +258,14 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
         message_id: z.string().min(1).max(512).describe("Inbound provider message id."),
         from: senderOverrideSchema,
         channel: messageChannelSchema.optional(),
-      }),
+      }).meta({ examples: [{ to: "12025550123", message_id: "wamid.1" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, message_id, from, channel }) => execute(async () => {
       const sender = resolveSender(config, from);
       const effectiveChannel = resolveChannel(config, channel);
-      requireAllowedChannelRecipient(config, to, effectiveChannel, sender);
-      return client.post("/v1/messages/read", compact({ from: sender, message_id, channel: effectiveChannel }));
+      const recipient = requireAllowedChannelRecipient(config, to, effectiveChannel, sender);
+      return client.post("/v1/messages/read", compact({ from: sender, to: recipient, message_id, channel: effectiveChannel }));
     }),
   );
 
@@ -279,14 +279,14 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
         message_id: z.string().min(1).max(512).describe("Recent inbound provider message id."),
         from: senderOverrideSchema,
         channel: messageChannelSchema.optional(),
-      }),
+      }).meta({ examples: [{ to: "12025550123", message_id: "wamid.1" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, message_id, from, channel }) => execute(async () => {
       const sender = resolveSender(config, from);
       const effectiveChannel = resolveChannel(config, channel);
-      requireAllowedChannelRecipient(config, to, effectiveChannel, sender);
-      return client.post("/v1/messages/typing", compact({ from: sender, message_id, channel: effectiveChannel }));
+      const recipient = requireAllowedChannelRecipient(config, to, effectiveChannel, sender);
+      return client.post("/v1/messages/typing", compact({ from: sender, to: recipient, message_id, channel: effectiveChannel }));
     }),
   );
 
@@ -294,9 +294,10 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
     "send_template",
     {
       title: "Send WhatsApp template message",
-      description: "Send or schedule an APPROVED WhatsApp template (works outside the 24h service window when contact has opt-in). Supports friendly parameters, dynamic header media, or raw Meta components. Can debit wallet.",
+      description: "Send or schedule an APPROVED WhatsApp template (works outside the 24h service window when contact has opt-in). Use list_templates first. Match parameters.body to the template's ordered array or named fields. Can debit wallet.",
       inputSchema: z.object({
         to: contactInputSchema,
+        template_id: z.string().min(1).max(256).optional().describe("Copy list_templates.id (local row ID). For list_templates.template_id use meta_template_id instead."),
         template_name: z.string().min(1).max(512).optional().describe("Template name from list_templates (provide template_name or meta_template_id)."),
         language: z.string().min(2).max(32).optional().describe("Template language code such as es_MX or en_US."),
         meta_template_id: z.string().min(1).max(128).optional().describe("Optional Meta template ID instead of template_name."),
@@ -313,13 +314,16 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
         expires_at: isoTimestampSchema.optional().describe("Optional dispatch deadline strictly after 'at'."),
         client_reference: clientReferenceSchema,
         idempotency_key: idempotencyKeySchema,
-      }),
+      }).meta({ examples: [{ to: "12025550123", template_name: "pedido", language: "es_MX", parameters: { body: ["Ada", "42"] } }] }),
       annotations: WRITE_ANNOTATIONS,
     },
-    async ({ to, template_name, language, meta_template_id, parameters, media, components, from, at, expires_at, client_reference, idempotency_key }) =>
+    async ({ to, template_id, template_name, language, meta_template_id, parameters, media, components, from, at, expires_at, client_reference, idempotency_key }) =>
       execute(async () => {
-        if (!template_name && !meta_template_id) {
-          throw new Error("missing_template_reference: Provide template_name (recommended) or meta_template_id.");
+        if (!template_id && !template_name && !meta_template_id) {
+          throw new Error("missing_template_reference: Use template_name from list_templates.name, template_id from id or meta_template_id from template_id.");
+        }
+        if (template_id && (template_name || meta_template_id)) {
+          throw new Error("ambiguous_template: Use template_id alone or omit it to select by name or Meta ID.");
         }
         if (media && [media.link, media.id, media.name].filter(Boolean).length !== 1) {
           throw new Error("invalid_template_media: media must include exactly one of link, id, or name.");
@@ -331,7 +335,8 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
           compact({
             from: sender,
             to: recipient,
-            template: compact({ name: template_name, language, meta_template_id }),
+            template_id,
+            template: template_id ? undefined : compact({ name: template_name, language, meta_template_id }),
             parameters,
             media: media ? compact(media) : undefined,
             components,
@@ -351,7 +356,7 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
       description: "Reconcile a scheduled message by its scheduled_message_id: inspect status (scheduled/processing/sent/failed/cancelled), message_id (WAMID), provider_status, and retry/fallback diagnostics.",
       inputSchema: z.object({
         scheduled_message_id: z.string().min(1).max(256).describe("The scheduled_message.id returned when scheduling."),
-      }),
+      }).meta({ examples: [{ scheduled_message_id: "schedule-1" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ scheduled_message_id }) => execute(async () =>
@@ -366,7 +371,7 @@ export function registerMessageTools(server: McpServer, client: EasyhookClient, 
       description: "Cancel a pending scheduled message before processing starts (DELETE /v1/scheduled-messages/{id}).",
       inputSchema: z.object({
         scheduled_message_id: z.string().min(1).max(256).describe("The scheduled_message.id to cancel."),
-      }),
+      }).meta({ examples: [{ scheduled_message_id: "schedule-1" }] }),
       annotations: DESTRUCTIVE_ANNOTATIONS,
     },
     async ({ scheduled_message_id }) => execute(async () =>

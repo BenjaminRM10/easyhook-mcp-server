@@ -219,3 +219,16 @@ Revisé también el explorador del panel (`79e9e64`, CustomerApiModule) y n8n (`
 - Conservar los nombres publicados. Aclarar en títulos y descripciones que `email_action` cambia el estado y que `control_call` coordina la toma, aceptación y cierre de la llamada. Explicar cuándo elegir plantilla, texto libre o respuesta, y cuándo reintentar fallos en vez de reenviar historial.
 - Enviar el destinatario validado en lectura y escritura. Mantener los cursores opacos, filtrar la lista permitida antes de mostrar resultados y evitar perder filas al recortar. Dar ejemplos utilizables y conservar los errores originales.
 - Mantener las credenciales de visitante y de alta separadas de la llave de organización. La autenticación interactiva de los proveedores corresponde al titular. El servidor nunca debe aceptar un tenant arbitrario.
+
+## Cobertura incorporada después de 0.8.0
+
+| Operación que faltaba | Herramienta |
+| --- | --- |
+| Suspender o reactivar entregas | `pause_webhook`, `resume_webhook` |
+| Subir y enviar un archivo temporal | `send_channel_file` |
+| Abrir sesión de alta, iniciar OAuth, conectar o terminar registro | `get_onboarding_session`, `start_onboarding_oauth`, `connect_onboarding_channel`, `complete_whatsapp_signup` |
+| Crear y renovar sesión de visitante | `start_live_chat_session`, `refresh_live_chat_session` |
+| Listar chats y descargar adjuntos | `list_live_chat_conversations`, `download_live_chat_media` |
+| Consultar estado, leer, enviar y actuar en soporte o conversación de aplicación | `get_live_chat_state`, `get_live_chat_messages`, `send_live_chat_message`, `update_live_chat_message` con `conversation_id` opcional |
+
+La configuración de sesiones figura en el README. Los ejemplos de entrada están en los esquemas de `tools/list`. El filtro de conversación busca por contacto o asunto dentro de la página. La paginación del MCP respeta el cursor de la API y solo almacena el excedente local ya autorizado.

@@ -36,7 +36,7 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
         verbose: z.boolean().default(false).describe("Include full Meta components array (default false for compact output)."),
         limit: paginationLimitSchema(25),
         offset: paginationOffsetSchema,
-      }),
+      }).meta({ examples: [{ status: "APPROVED", search: "pedido" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ from, status, category, search, verbose, limit, offset }) => execute(async () => {
@@ -73,7 +73,7 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
       inputSchema: z.object({
         from: senderOverrideSchema,
         verbose: z.boolean().default(false).describe("Return full template components in response (default false for compact summary)."),
-      }),
+      }).meta({ examples: [{ from: "12025550100" }] }),
       annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
     },
     async ({ from, verbose }) => execute(async () => {
@@ -82,7 +82,8 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
       if (!verbose && isRecord(response) && Array.isArray(response.templates)) {
         return {
           ...response,
-          templates: response.templates.map(summarizeTemplate),
+          templates: response.templates.slice(0, 25).map(summarizeTemplate),
+          ...(response.templates.length > 25 ? { total: response.templates.length, next_tool: "list_templates" } : {}),
         };
       }
       return response;
@@ -97,7 +98,7 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
       inputSchema: z.object({
         category: templateCategorySchema,
         components: z.array(z.record(z.string(), z.unknown())).min(1).describe("Meta template component array (HEADER, BODY, FOOTER, BUTTONS)."),
-      }),
+      }).meta({ examples: [{ category: "UTILITY", components: [{ type: "BODY", text: "Order ready" }] }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ category, components }) => execute(async () =>
@@ -109,7 +110,7 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
     "create_template",
     {
       title: "Create WhatsApp template",
-      description: "Submit a new WhatsApp template to Meta for approval and store it in Easyhook (POST /v1/templates). For image/video/document headers, call upload_template_media first to get header_handle.",
+      description: "Submit a new WhatsApp template to Meta for approval and store it in Easyhook (POST /v1/templates). For image/video/document headers, call upload_template_media first and use the returned handle in the HEADER example.",
       inputSchema: z.object({
         name: z.string().min(1).max(512).regex(/^[a-z0-9_]+$/, "Template names must use lowercase letters, numbers, and underscores.").describe("Lowercase alphanumeric/underscore template name."),
         language: z.string().min(2).max(32).describe("Meta language code such as es_MX or en_US."),
@@ -119,7 +120,7 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
         message_send_ttl_seconds: z.number().int().min(30).max(2592000).optional().describe("Optional Meta message TTL in seconds."),
         from: senderOverrideSchema,
         idempotency_key: idempotencyKeySchema,
-      }),
+      }).meta({ examples: [{ name: "ready", language: "en_US", category: "UTILITY", components: [{ type: "BODY", text: "Order ready" }] }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ name, language, category, parameter_format, components, message_send_ttl_seconds, from, idempotency_key }) =>
@@ -145,7 +146,7 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
     "upload_template_media",
     {
       title: "Upload WhatsApp template header media",
-      description: "Upload image, video, or document header example media to Meta (POST /v1/templates/media) to obtain the header_handle needed in create_template. Accepts source_url, local file_path, or file_base64.",
+      description: "Upload image, video, or document header example media to Meta (POST /v1/templates/media) to obtain a handle for the HEADER example in create_template. Accepts source_url, local file_path, or file_base64.",
       inputSchema: z.object({
         source_url: z.string().url().optional().describe("Public HTTPS URL for the header media (preferred for large files)."),
         file_path: z.string().min(1).max(1024).optional().describe("Local file path to read and upload."),
@@ -156,7 +157,7 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
         template_language: z.string().min(2).max(32).optional().describe("Optional template language code."),
         media_type: z.enum(["image", "video", "document"]).optional().describe("Optional header media type when saving as default send asset."),
         from: senderOverrideSchema,
-      }),
+      }).meta({ examples: [{ source_url: "https://example.org/header.png" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ source_url, file_path, file_name, file_type, file_base64, template_name, template_language, media_type, from }) =>
@@ -200,7 +201,7 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
       inputSchema: z.object({
         template_id: z.string().min(1).max(256).describe("Easyhook local template row id from list_templates."),
         from: senderOverrideSchema,
-      }),
+      }).meta({ examples: [{ template_id: "template-1" }] }),
       annotations: DESTRUCTIVE_ANNOTATIONS,
     },
     async ({ template_id, from }) => execute(async () => {
@@ -212,7 +213,10 @@ export function registerTemplateTools(server: McpServer, client: EasyhookClient,
 
 function summarizeTemplate(template: unknown): unknown {
   if (!isRecord(template)) return template;
-  const { components, ...rest } = template;
+  const { components, data, asset, ...rest } = template;
+  if (isRecord(asset)) rest.asset = { media_type: asset.media_type, status: asset.status };
+  if (template.lang) rest.language = template.lang;
+  if (template.template_id) rest.meta_template_id = template.template_id;
   if (!Array.isArray(components)) return rest;
   let bodyText: string | undefined;
   let headerFormat: string | undefined;

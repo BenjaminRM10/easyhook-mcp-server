@@ -91,14 +91,29 @@ export class EasyhookClient {
     );
   }
 
-  async downloadBinary(path: string, timeoutMs = 60_000): Promise<BinaryDownloadResult> {
+  // Session endpoints use a visitor bearer or a hosted URL capability, never the organization key.
+  session(path: string, options: { origin?: string; accessToken?: string; body?: Record<string, unknown>; query?: QueryParams }) {
+    const headers: Record<string, string> = {};
+    if (options.origin) headers.Origin = options.origin;
+    if (options.accessToken) headers.Authorization = `Bearer ${options.accessToken}`;
+    if (options.body) headers["Content-Type"] = "application/json";
+    return this.request(this.buildUrl(path, options.query), {
+      method: options.body ? "POST" : "GET",
+      headers,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    }, 30_000, false);
+  }
+
+  async downloadBinary(path: string, timeoutMs = 60_000, visitor?: { origin: string; accessToken: string }): Promise<BinaryDownloadResult> {
     const url = this.buildUrl(path);
+    const headers = {
+      Authorization: `Bearer ${visitor ? visitor.accessToken : this.config.apiKey}`,
+      Accept: "*/*",
+      ...(visitor ? { Origin: visitor.origin } : {}),
+    };
     const initial = await fetch(url, {
       method: "GET",
-      headers: {
-        Authorization: `Bearer ${this.config.apiKey}`,
-        Accept: "*/*",
-      },
+      headers,
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -114,7 +129,7 @@ export class EasyhookClient {
       response = await fetch(redirectUrl, {
         method: "GET",
         headers: sameOrigin
-          ? { Authorization: `Bearer ${this.config.apiKey}`, Accept: "*/*" }
+          ? headers
           : { Accept: "*/*" },
         redirect: "follow",
         signal: AbortSignal.timeout(timeoutMs),
@@ -151,6 +166,9 @@ export class EasyhookClient {
   }
 
   private buildUrl(path: string, query?: QueryParams): URL {
+    if (path.split("/").some(segment => segment === "." || segment === "..")) {
+      throw new Error("invalid_id: Use an exact resource identifier from a list tool.");
+    }
     const url = new URL(path, this.config.baseUrl);
     for (const [key, value] of Object.entries(query ?? {})) {
       if (Array.isArray(value)) {
@@ -162,11 +180,12 @@ export class EasyhookClient {
     return url;
   }
 
-  private async request(url: URL, init: RequestInit, timeoutMs = 30_000): Promise<unknown> {
+  private async request(url: URL, init: RequestInit, timeoutMs = 30_000, organization = true): Promise<unknown> {
     const response = await fetch(url, {
       ...init,
+      redirect: "error",
       headers: {
-        Authorization: `Bearer ${this.config.apiKey}`,
+        ...(organization ? { Authorization: `Bearer ${this.config.apiKey}` } : {}),
         Accept: "application/json",
         ...init.headers,
       },

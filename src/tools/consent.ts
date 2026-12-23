@@ -27,6 +27,20 @@ const consentCopySchema = z.object({
   footer: z.string().max(120).optional(),
 }).passthrough();
 
+const selector = {
+  from: senderOverrideSchema,
+  phone_id: z.string().trim().min(1).optional().describe("Alternative to from for an unlocked sender."),
+  waba_id: z.string().trim().min(1).optional().describe("Alternative to from for an unlocked business account."),
+};
+
+function selectWaba(config: EasyhookConfig, from?: string, phone_id?: string, waba_id?: string): Record<string, string> {
+  if ([from, phone_id, waba_id].filter(Boolean).length > 1) throw new Error("ambiguous_sender: Supply only one of from, phone_id or waba_id.");
+  if ((phone_id || waba_id) && config.lockSender) throw new Error("sender_locked: Omit phone_id and waba_id to use the configured sender.");
+  if (phone_id) return { phone_id };
+  if (waba_id) return { waba_id };
+  return { from: resolveSender(config, from) };
+}
+
 export function registerConsentTools(server: McpServer, client: EasyhookClient, config: EasyhookConfig): void {
   server.registerTool(
     "get_consent_status",
@@ -36,7 +50,7 @@ export function registerConsentTools(server: McpServer, client: EasyhookClient, 
       inputSchema: z.object({
         contact: contactInputSchema,
         from: senderOverrideSchema,
-      }),
+      }).meta({ examples: [{ contact: "12025550123" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ contact, from }) => execute(async () => {
@@ -57,7 +71,7 @@ export function registerConsentTools(server: McpServer, client: EasyhookClient, 
         body: z.string().min(1).max(1024).optional().describe("Optional per-send message body override."),
         cta: z.string().min(1).max(30).optional().describe("Optional per-send button label override."),
         from: senderOverrideSchema,
-      }),
+      }).meta({ examples: [{ to: "12025550123", mode: "opt_in" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, mode, body, cta, from }) => execute(async () => {
@@ -81,7 +95,7 @@ export function registerConsentTools(server: McpServer, client: EasyhookClient, 
         captured_at: isoTimestampSchema.optional().describe("ISO 8601 timestamp when consent was captured (required for channel='voice')."),
         evidence: z.record(z.string(), z.unknown()).optional().describe("Auditable evidence object (required for opt_in, e.g. { form_id, source_url, accepted_at })."),
         from: senderOverrideSchema,
-      }),
+      }).meta({ examples: [{ to: "12025550123", scope: "marketing", status: "opt_out", source: "crm" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, channel, scope, status, source, captured_at, evidence, from }) => execute(async () => {
@@ -115,13 +129,13 @@ export function registerConsentTools(server: McpServer, client: EasyhookClient, 
       title: "Get WABA consent configuration",
       description: "Read WABA consent configuration: enabled state, auto_opt_in_enabled, custom opt-out keywords, and Flow copy (GET /v1/consent/config).",
       inputSchema: z.object({
-        from: senderOverrideSchema,
-      }),
+        ...selector,
+      }).meta({ examples: [{ from: "12025550100" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ from }) => execute(async () => {
-      const sender = resolveSender(config, from);
-      return client.get("/v1/consent/config", { from: sender });
+    async ({ from, phone_id, waba_id }) => execute(async () => {
+      const selected = selectWaba(config, from, phone_id, waba_id);
+      return client.get("/v1/consent/config", selected);
     }),
   );
 
@@ -134,14 +148,14 @@ export function registerConsentTools(server: McpServer, client: EasyhookClient, 
         copy: consentCopySchema.optional(),
         auto_opt_in_enabled: z.boolean().optional().describe("When true, Easyhook automatically schedules the opt-in Flow 23h after a contact's first inbound message."),
         custom_keywords: z.array(z.string().min(1).max(80)).max(50).optional().describe("Additional business-specific opt-out phrases (fixed phrases always remain active)."),
-        from: senderOverrideSchema,
-      }),
+        ...selector,
+      }).meta({ examples: [{ custom_keywords: ["BAJA"] }] }),
       annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
     },
-    async ({ copy, auto_opt_in_enabled, custom_keywords, from }) => execute(async () => {
-      const sender = resolveSender(config, from);
+    async ({ copy, auto_opt_in_enabled, custom_keywords, from, phone_id, waba_id }) => execute(async () => {
+      const selected = selectWaba(config, from, phone_id, waba_id);
       return client.patch("/v1/consent/config", compact({
-        from: sender,
+        ...selected,
         copy,
         auto_opt_in_enabled,
         custom_keywords,
@@ -158,14 +172,14 @@ export function registerConsentTools(server: McpServer, client: EasyhookClient, 
         copy: consentCopySchema.optional(),
         auto_opt_in_enabled: z.boolean().optional(),
         custom_keywords: z.array(z.string().min(1).max(80)).max(50).optional(),
-        from: senderOverrideSchema,
-      }),
+        ...selector,
+      }).meta({ examples: [{ copy: { language: "es" } }] }),
       annotations: WRITE_ANNOTATIONS,
     },
-    async ({ copy, auto_opt_in_enabled, custom_keywords, from }) => execute(async () => {
-      const sender = resolveSender(config, from);
+    async ({ copy, auto_opt_in_enabled, custom_keywords, from, phone_id, waba_id }) => execute(async () => {
+      const selected = selectWaba(config, from, phone_id, waba_id);
       return client.post("/v1/consent/enable", compact({
-        from: sender,
+        ...selected,
         copy,
         auto_opt_in_enabled,
         custom_keywords,

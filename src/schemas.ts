@@ -29,7 +29,7 @@ export const paginationLimitSchema = (defaultLimit = 25) =>
   z.number().int().min(1).max(100).default(defaultLimit).describe(`Maximum items to return (1-100, default ${defaultLimit}).`);
 
 export const paginationOffsetSchema = z.number().int().min(0).default(0).describe(
-  "Zero-based item offset for pagination (default 0).",
+  "Copy pagination.next_offset for the next page with the same filters. Stop when null.",
 );
 
 export const mediaTypeSchema = z.enum(["image", "video", "audio", "document", "sticker", "file"]).describe(

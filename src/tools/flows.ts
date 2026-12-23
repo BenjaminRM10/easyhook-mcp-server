@@ -35,7 +35,7 @@ export function registerFlowTools(server: McpServer, client: EasyhookClient, con
         verbose: z.boolean().default(false).describe("Include full flow_json / extra fields (default false for compact output)."),
         limit: paginationLimitSchema(25),
         offset: paginationOffsetSchema,
-      }),
+      }).meta({ examples: [{ status: "PUBLISHED" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ from, status, search, verbose, limit, offset }) => execute(async () => {
@@ -64,12 +64,14 @@ export function registerFlowTools(server: McpServer, client: EasyhookClient, con
       description: "Synchronize WhatsApp Flows metadata and statuses from Meta into Easyhook (POST /v1/flows/sync).",
       inputSchema: z.object({
         from: senderOverrideSchema,
-      }),
+      }).meta({ examples: [{ from: "12025550100" }] }),
       annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
     },
     async ({ from }) => execute(async () => {
       const sender = resolveSender(config, from);
-      return client.post("/v1/flows/sync", { from: sender });
+      const result = await client.post("/v1/flows/sync", { from: sender });
+      if (!isRecord(result) || !Array.isArray(result.flows)) return result;
+      return { ...result, flows: result.flows.slice(0, 25).map(summarizeFlow), total: result.flows.length, next_tool: "list_flows" };
     }),
   );
 
@@ -84,7 +86,7 @@ export function registerFlowTools(server: McpServer, client: EasyhookClient, con
         flow_json: z.record(z.string(), z.unknown()).optional().describe("Optional WhatsApp Flow JSON definition (e.g. { version: '7.1', screens: [...] })."),
         endpoint_uri: z.string().url().optional().describe("Optional HTTPS data-exchange endpoint URI for dynamic Flows."),
         from: senderOverrideSchema,
-      }),
+      }).meta({ examples: [{ name: "survey", categories: ["SURVEY"] }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ name, categories, flow_json, endpoint_uri, from }) => execute(async () => {
@@ -107,7 +109,7 @@ export function registerFlowTools(server: McpServer, client: EasyhookClient, con
       inputSchema: z.object({
         flow_id: z.string().min(1).max(256).describe("Easyhook local flow_id returned by create_flow or list_flows."),
         from: senderOverrideSchema,
-      }),
+      }).meta({ examples: [{ flow_id: "flow-1" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ flow_id, from }) => execute(async () => {
@@ -124,7 +126,7 @@ export function registerFlowTools(server: McpServer, client: EasyhookClient, con
       inputSchema: z.object({
         flow_id: z.string().min(1).max(256).describe("Easyhook local flow_id from list_flows."),
         from: senderOverrideSchema,
-      }),
+      }).meta({ examples: [{ flow_id: "flow-1" }] }),
       annotations: DESTRUCTIVE_ANNOTATIONS,
     },
     async ({ flow_id, from }) => execute(async () => {
@@ -151,7 +153,7 @@ export function registerFlowTools(server: McpServer, client: EasyhookClient, con
         footer: z.string().max(60).optional().describe("Optional footer text."),
         from: senderOverrideSchema,
         idempotency_key: idempotencyKeySchema,
-      }),
+      }).meta({ examples: [{ to: "12025550123", flow_reference: "survey", body: "Your visit", cta: "Rate" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, flow_reference, flow_reference_type, body, cta, flow_token, flow_action, flow_action_payload, header, footer, from, idempotency_key }) =>
@@ -190,7 +192,7 @@ export function registerFlowTools(server: McpServer, client: EasyhookClient, con
         from: senderOverrideSchema,
         limit: paginationLimitSchema(25),
         offset: paginationOffsetSchema,
-      }),
+      }).meta({ examples: [{ flow_id: "flow-1", limit: 5 }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ flow_id, from, limit, offset }) => execute(async () => {
@@ -213,7 +215,8 @@ export function registerFlowTools(server: McpServer, client: EasyhookClient, con
 
 function summarizeFlow(flow: unknown): unknown {
   if (!isRecord(flow)) return flow;
-  const { flow_json, ...rest } = flow;
+  const { data, flow_json: definition, ...rest } = flow;
+  const flow_json = definition ?? (isRecord(data) ? data.flow_json : undefined);
   if (!isRecord(flow_json)) {
     return {
       ...rest,

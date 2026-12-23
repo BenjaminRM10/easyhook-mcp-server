@@ -78,6 +78,12 @@ Restart the MCP client after changing configuration.
 | `EASYHOOK_BASE_URL` | No | API origin. Defaults to `https://api.easyhook.dev`. |
 | `EASYHOOK_DOWNLOAD_DIR` | No | Directory where `download_media` saves files when `save_to_path` is omitted. Defaults to `<tmpdir>/easyhook-mcp-media`. |
 
+## Choosing a tool
+
+Every input schema includes an example in `examples`. Replace sample IDs with values from the appropriate list. Use `get_account_info` for scopes and sender restrictions. Keep a stable `idempotency_key` for a single send. Check delivery state before retrying a write.
+
+Local lists use `limit` and `offset`. Copy `pagination.next_offset` until null. Conversations and messages use `before` with the unchanged `pagination.next_cursor`. Keep the same sender and filters even when a page is empty. Search and attachment filtering operate on one page per call. Allowlist overflow uses up to eight local cursors valid for five minutes. Long message previews have `text_truncated`. Repeat the same page with `verbose: true` for full text. Reads may be billed.
+
 ## Tools
 
 ### Account, Senders & Contacts
@@ -92,6 +98,7 @@ Restart the MCP client after changing configuration.
 - `get_recent_messages` — Read messages in a conversation (oldest to newest). For mail, pass the mailbox address in `from`, the listed `contact.id` in `contact`, and optionally `thread_id` for one thread. Read `subject`, `from`, `to`, `text` and `attachments`. Download stored attachments with `media_asset_id` and `media:read`. Both reads require an authorized sender and `messages:read`. In allowlist mode use the contact's email as `id` in `EASYHOOK_CONTACTS`.
 - `wait_for_message` — Long-poll up to 300s for inbound messages using `after_id` (not billed).
 - `send_text` — Send standard, scheduled (`at`, `expires_at`, `client_reference`), or humanized text across channels.
+- `send_channel_file` — Upload and send a temporary Messenger or Instagram file directly.
 - `send_media` — Send media by reusable `media_name`, provider `id`, or public HTTPS `link`.
 - `send_interactive` — Send 1–3 reply or URL buttons.
 - `send_quick_replies` — Send 1–13 quick-reply buttons on Messenger or Instagram.
@@ -115,7 +122,7 @@ Restart the MCP client after changing configuration.
 
 ### Webhooks
 - `list_webhooks`, `get_webhook`, `get_webhook_options` — Inspect subscriptions and discover valid providers, events, and scopes.
-- `create_webhook`, `update_webhook_events`, `delete_webhook` — Manage webhook subscriptions.
+- `create_webhook`, `update_webhook_events`, `pause_webhook`, `resume_webhook`, `delete_webhook` — Manage webhook subscriptions.
 - `replay_webhook_deliveries`, `start_webhook_history_replay`, `get_webhook_history_replay` — Retry failed deliveries and replay stored coexistence history/contacts.
 
 ### Consent
@@ -128,6 +135,19 @@ Restart the MCP client after changing configuration.
 - `create_onboarding_url`, `send_onboarding_link`.
 - `get_telecom_capabilities`, `list_telecom_numbers`, `search_available_numbers`, `get_call_routing`, `update_call_routing`, `get_whatsapp_calling_settings`, `update_whatsapp_calling_settings`, `get_whatsapp_calling_permissions`, `request_whatsapp_calling_permission`, `start_call`, `get_call`, `get_call_signaling`, `control_call`, `register_call_endpoint`, `issue_call_endpoint_token`.
 - `create_live_chat_identity_token`, `create_live_chat_conversation`.
+
+### Hosted sessions
+
+Use `get_onboarding_session` or `start_onboarding_oauth` with a `session.id` created by this server process. The owner grants provider access. Keep the resulting links private. The server tracks the last 100 sessions in memory.
+
+In unlocked organization mode, setting `EASYHOOK_ONBOARDING_FILE` enables `connect_onboarding_channel` and `complete_whatsapp_signup`. The owner supplies a private local JSON file for the exact `session_id` and `provider` before completion. Include `bot_token` for Telegram, `email` plus `imap` and `smtp` objects (host, user, password and port) for mail, or `code` and `redirect_uri` for Meta. WhatsApp also accepts `waba_id`, `business_id`, `phone_number_id` and `event`. Keep secrets out of prompts and delete the file after use. The regular hosted link works without this option.
+
+### Live Chat visitor
+
+For an authorized widget in unlocked organization mode, configure `EASYHOOK_CHAT_PUBLIC_KEY` and `EASYHOOK_CHAT_ORIGIN` (the widget's allowed web origin). Supply fresh `EASYHOOK_CHAT_TURNSTILE_TOKEN` when required and optionally `EASYHOOK_CHAT_IDENTITY_TOKEN` from the signed-in app. Use one isolated process per visitor. Restart with fresh inputs after a single-use challenge is consumed.
+
+- `start_live_chat_session` and `refresh_live_chat_session` keep visitor tokens in memory. Session requests never use the organization API key.
+- `list_live_chat_conversations`, `get_live_chat_messages`, `get_live_chat_state`, `send_live_chat_message`, `update_live_chat_message` and `download_live_chat_media` operate as that visitor. Omit `conversation_id` for support. For direct and group chat use the listed conversation ID. Copy `next_after` to `after` for newer messages.
 
 ## Development
 

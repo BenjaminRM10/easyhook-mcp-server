@@ -23,9 +23,9 @@ export function registerAccountTools(server: McpServer, client: EasyhookClient, 
   server.registerTool(
     "get_account_info",
     {
-      title: "Get Easyhook API key and organization info",
+      title: "Check organization, permissions and sender restrictions",
       description: "Validate EASYHOOK_API_KEY and inspect tenant_id, granted scopes, and any sender restrictions (allowed_numbers / allowed_channel_ids). Read-only and free.",
-      inputSchema: z.object({}),
+      inputSchema: z.object({}).meta({ examples: [{}] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async () => execute(async () => {
@@ -50,16 +50,20 @@ export function registerAccountTools(server: McpServer, client: EasyhookClient, 
     {
       title: "List configured Easyhook contacts",
       description: "List contacts configured in EASYHOOK_CONTACTS with names and usage descriptions, plus active default sender and access mode. Read-only and local.",
-      inputSchema: z.object({}),
+      inputSchema: z.object({ limit: paginationLimitSchema(50), offset: paginationOffsetSchema }).meta({ examples: [{ limit: 10 }] }),
       annotations: { ...READ_ONLY_ANNOTATIONS, openWorldHint: false },
     },
-    async () => execute(async () => ({
-      from: config.from,
-      channel: config.channel,
-      contact_access: config.contactAccess,
-      sender_locked: config.lockSender,
-      contacts: config.contacts,
-    })),
+    async ({ limit, offset }) => execute(async () => {
+      const page = paginateArray(config.contacts, limit, offset);
+      return {
+        from: config.from,
+        channel: config.channel,
+        contact_access: config.contactAccess,
+        sender_locked: config.lockSender,
+        contacts: page.items,
+        pagination: page.pagination,
+      };
+    }),
   );
 
   if (config.contactAccess === "organization") {
@@ -72,7 +76,7 @@ export function registerAccountTools(server: McpServer, client: EasyhookClient, 
           provider: z.string().min(1).max(64).optional().describe("Optional provider filter (e.g. whatsapp, sms, gmail, instagram)."),
           limit: paginationLimitSchema(50),
           offset: paginationOffsetSchema,
-        }),
+        }).meta({ examples: [{ provider: "whatsapp" }] }),
         annotations: READ_ONLY_ANNOTATIONS,
       },
       async ({ provider, limit, offset }) => execute(async () => {
@@ -95,7 +99,7 @@ export function registerAccountTools(server: McpServer, client: EasyhookClient, 
       description: "Check normalized connection health for a sender (connected, unreachable, reauthorization_required). Pass canonical account_id from list_senders, or omit to check EASYHOOK_FROM.",
       inputSchema: z.object({
         account_id: z.string().min(1).max(512).optional().describe("Canonical account_id or address from list_senders. Defaults to EASYHOOK_FROM."),
-      }),
+      }).meta({ examples: [{ account_id: "12025550100" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ account_id }) => execute(async () => {
@@ -118,7 +122,7 @@ export function registerAccountTools(server: McpServer, client: EasyhookClient, 
         idempotency_key: idempotencyKeySchema,
       }).refine((data) => Boolean(data.full_name || data.preferred_name), {
         message: "Provide at least one of full_name or preferred_name.",
-      }),
+      }).meta({ examples: [{ contact: "12025550123", preferred_name: "Ada" }] }),
       annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
     },
     async ({ contact, full_name, preferred_name, target, from, idempotency_key }) => execute(async () => {

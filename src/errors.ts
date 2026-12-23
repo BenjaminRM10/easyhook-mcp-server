@@ -51,6 +51,20 @@ function apiErrorGuidance(
   payload: unknown,
 ): { hint: string; nextTool?: string } {
   switch (code) {
+    case "missing_required_fields": {
+      const fields = isRecord(payload) ? payload.required ?? payload.fields : undefined;
+      return { hint: Array.isArray(fields)
+        ? `Check required fields or alternatives: ${fields.join(", ")}. Use the tool schema example for the correct shape.`
+        : "Compare your inputs with the tool schema example. Supply a sender and all fields required for the chosen action." };
+    }
+    case "invalid_before":
+      return { hint: "Copy pagination.next_cursor into before unchanged for the same sender, contact and filters." };
+    case "invalid_live_chat_session":
+      return { hint: "Rotate the visitor session with refresh_live_chat_session.", nextTool: "refresh_live_chat_session" };
+    case "invalid_live_chat_refresh":
+      return { hint: "Start a new visitor session for the configured origin.", nextTool: "start_live_chat_session" };
+    case "webhook_not_found":
+      return { hint: "Check the subscription id and status. History replay requires an active webhook.", nextTool: "list_webhooks" };
     case "sender_not_allowed":
       return {
         hint: "This API key cannot use that sender or channel. Inspect permitted senders or check EASYHOOK_FROM and API key sender restrictions in Easyhook Portal -> API.",
@@ -230,7 +244,7 @@ function apiErrorGuidance(
 function localErrorGuidance(message: string): { hint: string; nextTool?: string } {
   if (message.startsWith("recipient_not_allowed")) {
     return {
-      hint: "This MCP is in allowlist mode. Call list_contacts to see permitted names/phones, or set EASYHOOK_CONTACT_ACCESS=organization.",
+      hint: "This MCP is in allowlist mode. Call list_contacts to see permitted names and addresses.",
       nextTool: "list_contacts",
     };
   }

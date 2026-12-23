@@ -39,7 +39,7 @@ export function registerEmailTools(server: McpServer, client: EasyhookClient, co
         attachments: z.array(emailAttachmentInputSchema).max(10).optional().describe("Up to 10 attachments (20MB total). Each accepts file_path or content_base64."),
         from: senderOverrideSchema.describe("Connected Gmail, Outlook, or IMAP/SMTP email address (defaults to EASYHOOK_FROM)."),
         idempotency_key: idempotencyKeySchema,
-      }),
+      }).meta({ examples: [{ from: "team@example.org", to: "ada@example.org", subject: "Visit", body: "Welcome" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, subject, body, html, reply_to_message_id, thread_id, in_reply_to, references, attachments, from, idempotency_key }) =>
@@ -79,7 +79,7 @@ export function registerEmailTools(server: McpServer, client: EasyhookClient, co
         message_id: z.string().min(1).max(512).describe("Provider email message_id to forward."),
         note: z.string().max(4096).optional().describe("Optional note prepended to the forwarded email."),
         from: senderOverrideSchema,
-      }),
+      }).meta({ examples: [{ from: "team@example.org", to: "ada@example.org", message_id: "mail-1" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ to, message_id, note, from }) => execute(async () => {
@@ -93,12 +93,12 @@ export function registerEmailTools(server: McpServer, client: EasyhookClient, co
     "email_action",
     {
       title: "Update email message state",
-      description: "Mark an email message as read, unread, or archived on Gmail, Outlook, or IMAP/SMTP (POST /v1/email/actions).",
+      description: "Mark email read, unread or archived on Gmail, Outlook or IMAP/SMTP using the id from get_recent_messages. For chat receipts use mark_message_read.",
       inputSchema: z.object({
         message_id: z.string().min(1).max(512).describe("Provider email message_id."),
         action: z.enum(["mark_read", "mark_unread", "archive"]),
         from: senderOverrideSchema,
-      }),
+      }).meta({ examples: [{ from: "team@example.org", message_id: "mail-1", action: "archive" }] }),
       annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
     },
     async ({ message_id, action, from }) => execute(async () => {
@@ -120,8 +120,8 @@ export function registerEmailTools(server: McpServer, client: EasyhookClient, co
         html: z.string().min(1).optional(),
         attachments: z.array(emailAttachmentInputSchema).max(10).optional(),
         from: senderOverrideSchema,
-      }),
-      annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
+      }).meta({ examples: [{ from: "team@example.org", to: "ada@example.org", subject: "Visit", body: "Welcome" }] }),
+      annotations: WRITE_ANNOTATIONS,
     },
     async ({ draft_id, to, subject, body, html, attachments, from }) => execute(async () => {
       if (!body && !html) {
@@ -145,7 +145,7 @@ export function registerEmailTools(server: McpServer, client: EasyhookClient, co
       inputSchema: z.object({
         draft_id: z.string().min(1).max(256).describe("Draft ID returned by save_email_draft."),
         from: senderOverrideSchema,
-      }),
+      }).meta({ examples: [{ from: "team@example.org", draft_id: "draft-1" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ draft_id, from }) => execute(async () => {

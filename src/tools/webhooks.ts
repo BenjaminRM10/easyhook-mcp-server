@@ -30,7 +30,7 @@ export function registerWebhookTools(server: McpServer, client: EasyhookClient):
         status: z.string().min(1).max(64).optional().describe("Optional filter by status (e.g. active, paused)."),
         limit: paginationLimitSchema(25),
         offset: paginationOffsetSchema,
-      }),
+      }).meta({ examples: [{ status: "paused" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ provider, status, limit, offset }) => execute(async () => {
@@ -58,7 +58,7 @@ export function registerWebhookTools(server: McpServer, client: EasyhookClient):
       description: "Read details of a single webhook subscription by webhook_id (GET /v1/webhooks/{id}) without exposing its secret.",
       inputSchema: z.object({
         webhook_id: z.string().min(1).max(256).describe("Webhook subscription ID from list_webhooks."),
-      }),
+      }).meta({ examples: [{ webhook_id: "hook-1" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ webhook_id }) => execute(async () =>
@@ -70,11 +70,11 @@ export function registerWebhookTools(server: McpServer, client: EasyhookClient):
     "get_webhook_options",
     {
       title: "Discover valid webhook providers, events, and scopes",
-      description: "Discover compatible providers, event filters, scope_types, and connected scope_identifiers (numbers/aliases) for creating or updating webhooks (GET /v1/webhooks/options).",
+      description: "Discover compatible providers, event filters, scope_types, and connected scope_identifiers (numbers/aliases) for creating or updating webhooks. For email channel scopes use the mailbox address from list_senders.",
       inputSchema: z.object({
         provider: webhookProviderSchema.default("*").describe("Provider to inspect compatible events and scopes for (default '*')."),
         scope_type: webhookScopeTypeSchema.default("organization").describe("Scope level to inspect identifiers for (default 'organization')."),
-      }),
+      }).meta({ examples: [{ provider: "gmail", scope_type: "channel" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ provider, scope_type }) => execute(async () =>
@@ -98,7 +98,7 @@ export function registerWebhookTools(server: McpServer, client: EasyhookClient):
         }).optional().describe("Defaults to { type: 'organization' }."),
         auth_type: z.enum(["hmac", "bearer", "custom_header", "none"]).default("hmac"),
         auth_header_name: z.string().min(1).max(128).optional().describe("Required only when auth_type='custom_header'. Cannot be Authorization or X-Easyhook-*."),
-      }),
+      }).meta({ examples: [{ name: "Inbox", url: "https://example.org/hooks", providers: ["whatsapp"], events: ["message.text"] }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ name, url, providers, events, scope, auth_type, auth_header_name }) => execute(async () => {
@@ -131,7 +131,7 @@ export function registerWebhookTools(server: McpServer, client: EasyhookClient):
       inputSchema: z.object({
         webhook_id: z.string().min(1).max(256).describe("Webhook subscription ID from list_webhooks."),
         events: z.array(z.string().min(1).max(128)).min(1).describe("Complete replacement list of event filters (e.g. ['message.*', 'status.*', 'message_echo.*'])."),
-      }),
+      }).meta({ examples: [{ webhook_id: "hook-1", events: ["message.*"] }] }),
       annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
     },
     async ({ webhook_id, events }) => execute(async () =>
@@ -139,14 +139,33 @@ export function registerWebhookTools(server: McpServer, client: EasyhookClient):
     ),
   );
 
+  for (const action of ["pause", "resume"] as const) {
+    server.registerTool(
+      `${action}_webhook`,
+      {
+        title: action === "pause" ? "Pause webhook deliveries" : "Resume webhook deliveries",
+        description: action === "pause"
+          ? "Temporarily stop deliveries without deleting the subscription or rotating its secret. Use resume_webhook to restart."
+          : "Restart a paused webhook after fixing the receiver. Use replay_webhook_deliveries separately for failed events.",
+        inputSchema: z.object({
+          webhook_id: z.string().trim().min(1).max(256).describe("Subscription id from list_webhooks."),
+        }).meta({ examples: [{ webhook_id: "hook-1" }] }),
+        annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
+      },
+      async ({ webhook_id }) => execute(async () =>
+        client.post(`/v1/webhooks/${encodeURIComponent(webhook_id)}/${action}`, {}),
+      ),
+    );
+  }
+
   server.registerTool(
     "delete_webhook",
     {
       title: "Delete a webhook subscription",
-      description: "Permanently remove a customer webhook subscription (DELETE /v1/webhooks/{id}).",
+      description: "Permanently remove a subscription. For a temporary stop use pause_webhook.",
       inputSchema: z.object({
         webhook_id: z.string().min(1).max(256).describe("Webhook subscription ID from list_webhooks."),
-      }),
+      }).meta({ examples: [{ webhook_id: "hook-1" }] }),
       annotations: DESTRUCTIVE_ANNOTATIONS,
     },
     async ({ webhook_id }) => execute(async () =>
@@ -158,12 +177,12 @@ export function registerWebhookTools(server: McpServer, client: EasyhookClient):
     "replay_webhook_deliveries",
     {
       title: "Replay failed webhook deliveries",
-      description: "Requeue up to 100 failed/dead deliveries for a webhook (POST /v1/webhooks/{id}/replay) preserving original idempotency keys.",
+      description: "Requeue up to 100 failed/dead deliveries for a webhook (POST /v1/webhooks/{id}/replay) preserving original idempotency keys. For stored messages or contacts use start_webhook_history_replay.",
       inputSchema: z.object({
         webhook_id: z.string().min(1).max(256).describe("Webhook subscription ID from list_webhooks."),
         sync_id: z.string().min(1).max(256).optional().describe("Optional sync_id filter."),
         limit: z.number().int().min(1).max(100).default(100).describe("Maximum failed deliveries to requeue (1-100, default 100)."),
-      }),
+      }).meta({ examples: [{ webhook_id: "hook-1", limit: 10 }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ webhook_id, sync_id, limit }) => execute(async () =>
@@ -181,7 +200,7 @@ export function registerWebhookTools(server: McpServer, client: EasyhookClient):
         phone_id: z.string().min(1).max(256).describe("Easyhook phone_id whose stored history/contacts should be replayed."),
         replay_type: z.enum(["history", "contacts"]).default("history"),
         max_events: z.number().int().min(1).max(100000).optional().describe("Optional cap on events to replay (1-100000)."),
-      }),
+      }).meta({ examples: [{ webhook_id: "hook-1", phone_id: "phone-1", replay_type: "contacts" }] }),
       annotations: WRITE_ANNOTATIONS,
     },
     async ({ webhook_id, phone_id, replay_type, max_events }) => execute(async () =>
@@ -200,7 +219,7 @@ export function registerWebhookTools(server: McpServer, client: EasyhookClient):
       inputSchema: z.object({
         webhook_id: z.string().min(1).max(256).describe("Webhook subscription ID."),
         replay_id: z.string().min(1).max(256).describe("History replay ID returned by start_webhook_history_replay."),
-      }),
+      }).meta({ examples: [{ webhook_id: "hook-1", replay_id: "replay-1" }] }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ webhook_id, replay_id }) => execute(async () =>
