@@ -265,11 +265,14 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
         if (phone_id && config.lockSender) throw new Error("sender_locked: Omit phone_id and use the configured sender.");
         const sender = resolveSender(config, from);
         const recipient = requireAllowedRecipient(config, to);
-        const formattedTo = channel === "phone" && !recipient.startsWith("+") ? `+${recipient}` : recipient;
+        // The shared resolver normalizes phones to digits. PSTN lookup requires the leading plus.
+        const pstn = channel === "phone" || (!channel && (handler === "ai" || Boolean(endpoint_id)));
+        const formattedTo = pstn && /^\d+$/.test(recipient) ? `+${recipient}` : recipient;
+        const formattedFrom = channel !== "whatsapp" && /^\d+$/.test(sender) ? `+${sender}` : sender;
         return client.post(
           "/v1/calls",
           compact({
-            from: sender,
+            from: formattedFrom,
             phone_id,
             to: formattedTo,
             channel,

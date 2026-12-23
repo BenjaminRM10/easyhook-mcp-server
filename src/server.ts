@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { EasyhookClient } from "./client.js";
 import type { EasyhookConfig } from "./config.js";
 import { registerAccountTools } from "./tools/account.js";
+import { registerApprovedOperation } from "./tools/approved.js";
 import { registerConsentTools } from "./tools/consent.js";
 import { registerConversationTools } from "./tools/conversations.js";
 import { registerEmailTools } from "./tools/email.js";
@@ -42,6 +43,7 @@ export function createServer(config: EasyhookConfig): McpServer {
   );
 
   registerAccountTools(server, client, config);
+  registerApprovedOperation(server, client, config);
   registerConversationTools(server, client, config);
   registerMessageTools(server, client, config);
   registerMediaTools(server, client, config);

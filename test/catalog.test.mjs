@@ -177,7 +177,7 @@ test("every advertised tool has an executable schema example and a checked reque
       } else assert.equal(request.headers.get("authorization"), "Bearer synthetic");
       if (name === "send_template") assert.deepEqual(values.template, { name: "pedido", language: "es_MX" });
       if (name === "send_text") assert.equal(request.headers.get("idempotency-key"), input.idempotency_key);
-      if (name === "start_call") assert.equal(values.to, "+" + to);
+      if (name === "start_call") { assert.equal(values.to, "+" + to); assert.equal(values.from, "+" + from); }
       if (name === "update_call_routing") assert.equal(request.url.searchParams.get("phone_id"), input.phone_id);
       if (name.startsWith("download_")) assert.equal(await readFile(result.saved_to, "utf8"), "demo");
     });
@@ -233,3 +233,64 @@ test("actionable errors preserve provider details, session isolation and no writ
   assert.match(failure.hint, /phone_id/);
   assert.equal(calls, 1);
 });
+
+const purchase = {
+  action: "purchase_number", phone_number: "+" + from, country_code: "US", number_type: "local",
+  expected_currency: "USD", expected_monthly_amount_millicents: 100000, expected_activation_amount_millicents: 0,
+  expected_initial_period_amount_millicents: 50000, expected_due_today_amount_millicents: 50000, idempotency_key: "demo-order",
+};
+const disconnect = { action: "disconnect_sender", account_id: from };
+
+for (const operation of [purchase, disconnect]) {
+  test(operation.action + " is hidden by default and requires the exact local grant once, even across restarts", async t => {
+    const dir = await mkdtemp(join(tmpdir(), "owner-test-"));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const file = join(dir, "approval.json");
+    const env = { EASYHOOK_APPROVAL_FILE: file };
+    const me = { tenant_id: "demo", api_key_id: "local" };
+    const grant = { ...me, operation, expires_at: new Date(Date.now() + 60000).toISOString() };
+    const catalog = env => createServer(loadConfig({ EASYHOOK_API_KEY: "local", EASYHOOK_CONTACT_ACCESS: "organization", ...env }));
+    const writes = [];
+    let identity = { ...me, tenant_id: "other" };
+    const mock = async (url, init) => {
+      if (url.pathname === "/v1/me") return Response.json(identity);
+      writes.push([url.pathname, init]);
+      return Response.json({ ok: true });
+    };
+    const initial = await fixture(t, {}, mock);
+    assert.ok(!initial.tools.some(x => x.name === operation.action));
+    await writeFile(file, JSON.stringify(grant));
+    const locked = await fixture(t, { ...env, EASYHOOK_LOCK_SENDER: "true" }, mock);
+    assert.ok(!locked.tools.some(x => x.name === operation.action));
+    const { tools, call } = await fixture(t, env, mock);
+    const tool = tools.find(x => x.name === operation.action);
+    assert.equal(tool.annotations.destructiveHint, true);
+    const args = tool.inputSchema.examples[0];
+    await call(tool.name, { confirm_target: "other" }, true);
+    await call(tool.name, args, true);
+    identity = { ...me, api_key_id: "other" };
+    await call(tool.name, args, true);
+    assert.equal(writes.length, 0);
+    identity = me;
+    await call(tool.name, args);
+    await call(tool.name, args, true);
+    const restarted = await fixture(t, env, mock);
+    await restarted.call(tool.name, args, true);
+    assert.equal(writes.length, 1);
+    const [[path, init]] = writes;
+    if (operation === purchase) {
+      const { action, idempotency_key, ...expected } = operation;
+      assert.equal(init.method, "POST");
+      assert.equal(path, "/v1/telecom/numbers/orders");
+      assert.equal(new Headers(init.headers).get("idempotency-key"), idempotency_key);
+      assert.deepEqual(JSON.parse(init.body), expected);
+    } else {
+      assert.equal(init.method, "DELETE");
+      assert.equal(path, "/v1/senders/" + from);
+    }
+    await writeFile(file, JSON.stringify({ ...grant, expires_at: "2020-01-01T00:00:00Z" }));
+    assert.ok(!(await fixture(t, env, mock)).tools.some(x => x.name === tool.name));
+    await writeFile(file, JSON.stringify({ ...grant, operation: { ...operation, tenant_id: "other" } }));
+    assert.throws(() => catalog(env), /Invalid EASYHOOK_APPROVAL_FILE/);
+  });
+}

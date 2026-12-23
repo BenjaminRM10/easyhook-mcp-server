@@ -194,6 +194,9 @@ function apiErrorGuidance(
       return {
         hint: "Meta does not support writing to the WhatsApp Business App address book. Retry upsert_contact with target='easyhook' to update Easyhook-local contact metadata.",
       };
+    case "telecom_price_changed":
+    case "telecom_number_no_longer_available":
+      return { hint: "Refresh availability and prices. Obtain a new owner approval before any purchase.", nextTool: "search_available_numbers" };
     case "invalid_country_code":
       return {
         hint: "Pass a supported two-letter ISO country code from response.allowed_values (e.g. US, CA, MX).",

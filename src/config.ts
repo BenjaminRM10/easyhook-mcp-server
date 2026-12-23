@@ -35,6 +35,7 @@ export interface EasyhookConfig {
   downloadDir: string;
   visitor?: { origin: string; publicKey: string; turnstile?: string; identity?: string };
   onboardingFile?: string;
+  approvalFile?: string;
 }
 
 const PHONE_LIKE = /^\+?[\d\s().-]+$/;
@@ -95,6 +96,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EasyhookConfig
       },
     } : {}),
     onboardingFile: !lockSender ? env.EASYHOOK_ONBOARDING_FILE : undefined,
+    approvalFile: env.EASYHOOK_APPROVAL_FILE,
     from,
     channel,
     contactAccess,

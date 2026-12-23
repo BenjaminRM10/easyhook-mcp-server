@@ -224,6 +224,7 @@ Revisé también el explorador del panel (`79e9e64`, CustomerApiModule) y n8n (`
 
 | Operación que faltaba | Herramienta |
 | --- | --- |
+| Desconectar remitente o comprar número | `disconnect_sender` o `purchase_number`, desactivadas salvo autorización local individual del titular |
 | Suspender o reactivar entregas | `pause_webhook`, `resume_webhook` |
 | Subir y enviar un archivo temporal | `send_channel_file` |
 | Abrir sesión de alta, iniciar OAuth, conectar o terminar registro | `get_onboarding_session`, `start_onboarding_oauth`, `connect_onboarding_channel`, `complete_whatsapp_signup` |
@@ -232,3 +233,5 @@ Revisé también el explorador del panel (`79e9e64`, CustomerApiModule) y n8n (`
 | Consultar estado, leer, enviar y actuar en soporte o conversación de aplicación | `get_live_chat_state`, `get_live_chat_messages`, `send_live_chat_message`, `update_live_chat_message` con `conversation_id` opcional |
 
 La configuración de sesiones figura en el README. Los ejemplos de entrada están en los esquemas de `tools/list`. El filtro de conversación busca por contacto o asunto dentro de la página. La paginación del MCP respeta el cursor de la API y solo almacena el excedente local ya autorizado.
+
+Las 104 operaciones públicas corresponden a 100 rutas directas y cuatro alias. Hay 92 nombres de herramienta entre todas las configuraciones, incluida la consulta local de contactos. La instalación predeterminada no habilita sesión de visitante, finalización mediante credenciales locales ni operaciones con autorización individual. El catálogo de pruebas comprueba las rutas concretas y las dos operaciones sensibles por separado.
