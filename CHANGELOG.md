@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0 (draft, pending approval)
+
+- Discover the right tool from its title, usage guidance and example inputs. Failures include a corrective hint and the next tool where applicable. Easyhook error codes and request IDs remain available.
+- Search conversation pages by contact or subject, filter messages for attachments and download a PDF by media ID. Long text is previewed by default. Use `verbose: true` for full text and follow `pagination.next_cursor` even after an empty filtered page.
+- Pause and resume webhook deliveries without deleting the subscription. Send a temporary Messenger or Instagram attachment with `send_channel_file`.
+- Select a WhatsApp business account by sender, phone ID or WABA ID where supported. Locked senders and contact allowlists still apply. Flow management uses the local ID returned by `list_flows`.
+- Inspect hosted onboarding sessions and start OAuth. Optional connection completion uses an owner-provided local file. Live Chat visitor tools require a configured widget and origin. Use one process per visitor.
+- The 90 tools across configurations cover 98 customer routes directly and four via canonical operations. Sender disconnection and number purchases stay in the portal. No new configuration is required for existing workflows.
+
 ## 0.8.0
 
 - Expand MCP coverage to the full Easyhook customer public API (75 tools in organization mode, 74 in allowlist mode):
