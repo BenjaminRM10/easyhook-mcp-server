@@ -39,7 +39,10 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "test:local-api": "node --test test/local-api.mjs",
+    "check:inventory": "node scripts/check-inventory.mjs",
+    "evaluate": "node scripts/evaluate.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

@@ -157,3 +157,12 @@ npm run typecheck
 npm test
 npm pack --dry-run
 ```
+
+The default test suite runs offline. The route inventory and real API integration check additionally require the sibling Easyhook checkout. Both use local data only.
+
+```bash
+pesado npm test
+npm run check:inventory
+(cd ../easyhook && pesado npm run build)
+pesado npm run test:local-api
+```

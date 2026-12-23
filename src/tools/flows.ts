@@ -107,7 +107,7 @@ export function registerFlowTools(server: McpServer, client: EasyhookClient, con
       title: "Publish a WhatsApp Flow",
       description: "Publish a draft WhatsApp Flow in Meta (POST /v1/flows/{flow_id}/publish) so it can be sent via send_flow. Published Meta Flows are immutable.",
       inputSchema: z.object({
-        flow_id: z.string().min(1).max(256).describe("Easyhook local flow_id returned by create_flow or list_flows."),
+        flow_id: z.string().min(1).max(256).describe("Copy the local id field from create_flow or list_flows. The flow_id field belongs to Meta."),
         from: senderOverrideSchema,
       }).meta({ examples: [{ flow_id: "flow-1" }] }),
       annotations: WRITE_ANNOTATIONS,
@@ -124,7 +124,7 @@ export function registerFlowTools(server: McpServer, client: EasyhookClient, con
       title: "Delete a WhatsApp Flow",
       description: "Delete a WhatsApp Flow in Meta and remove its local Easyhook record (DELETE /v1/flows/{flow_id}).",
       inputSchema: z.object({
-        flow_id: z.string().min(1).max(256).describe("Easyhook local flow_id from list_flows."),
+        flow_id: z.string().min(1).max(256).describe("Copy list_flows.id (local). The flow_id field belongs to Meta."),
         from: senderOverrideSchema,
       }).meta({ examples: [{ flow_id: "flow-1" }] }),
       annotations: DESTRUCTIVE_ANNOTATIONS,
@@ -188,7 +188,7 @@ export function registerFlowTools(server: McpServer, client: EasyhookClient, con
       title: "List WhatsApp Flow submissions",
       description: "List stored user submissions for a WhatsApp Flow (GET /v1/flows/{flow_id}/submissions). Filtered to allowlisted contacts in allowlist mode. Supports pagination.",
       inputSchema: z.object({
-        flow_id: z.string().min(1).max(256).describe("Easyhook local flow_id from list_flows."),
+        flow_id: z.string().min(1).max(256).describe("Copy list_flows.id (local). The flow_id field belongs to Meta."),
         from: senderOverrideSchema,
         limit: paginationLimitSchema(25),
         offset: paginationOffsetSchema,
