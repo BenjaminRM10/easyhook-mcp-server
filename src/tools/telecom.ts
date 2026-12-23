@@ -73,8 +73,8 @@ export function registerTelecomTools(server: McpServer, client: EasyhookClient, 
   server.registerTool(
     "search_available_numbers",
     {
-      title: "Search available phone numbers to buy",
-      description: "Search purchasable phone number inventory with pricing quotes (activation, prorated initial period, monthly, due_today) without purchasing (GET /v1/telecom/numbers/available).",
+      title: "Check phone number availability and prices",
+      description: "Get read-only quotes for available numbers, including activation, prorated initial period, monthly price and amount due today. Purchases require the Easyhook portal.",
       inputSchema: z.object({
         country_code: z.string().length(2).describe("Two-letter ISO country code (e.g. US, CA, MX)."),
         area_code: z.string().min(1).max(10).optional().describe("Optional area/region code (e.g. 81, 312)."),

@@ -42,7 +42,8 @@
     "prepack": "npm run build",
     "test:local-api": "node --test test/local-api.mjs",
     "check:inventory": "node scripts/check-inventory.mjs",
-    "evaluate": "node scripts/evaluate.mjs"
+    "evaluate": "node scripts/evaluate.mjs",
+    "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

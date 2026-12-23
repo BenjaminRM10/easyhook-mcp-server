@@ -13,7 +13,7 @@ Revisé también el explorador del panel (`79e9e64`, CustomerApiModule) y n8n (`
 | `DELETE /v1/flows/:flowId` | `delete_flow` | OK |
 | `DELETE /v1/media/:mediaAssetId` | `delete_media` | OK |
 | `DELETE /v1/scheduled-messages/:scheduledMessageId` | `cancel_scheduled_message` | OK |
-| `DELETE /v1/senders/:accountId` | — | Excluida en 0.8 |
+| `DELETE /v1/senders/:accountId` | — | Excluida por producto · desconexión destructiva en el portal |
 | `DELETE /v1/webhooks/:hookId` | `delete_webhook` | Descripción · pausa reversible |
 | `GET /v1/call-routing` | `get_call_routing` | OK |
 | `GET /v1/calls/:callId/signaling` | `get_call_signaling` | OK |
@@ -84,7 +84,7 @@ Revisé también el explorador del panel (`79e9e64`, CustomerApiModule) y n8n (`
 | `POST /v1/messages/typing` | `show_typing` | Parcial · falta to |
 | `POST /v1/onboarding/sessions/send` | `send_onboarding_link` | Parcial · caducidad y metadatos |
 | `POST /v1/onboarding/sessions` | `create_onboarding_url` | Parcial · caducidad y metadatos |
-| `POST /v1/telecom/numbers/orders` | — | Excluida en 0.8 |
+| `POST /v1/telecom/numbers/orders` | — | Excluida por producto · compra con cargo recurrente en el portal |
 | `POST /v1/templates/classify` | `check_template_category` | OK |
 | `POST /v1/templates/delete` | `delete_template` | OK |
 | `POST /v1/templates/media` | `upload_template_media` | OK |
@@ -224,7 +224,6 @@ Revisé también el explorador del panel (`79e9e64`, CustomerApiModule) y n8n (`
 
 | Operación que faltaba | Herramienta |
 | --- | --- |
-| Desconectar remitente o comprar número | `disconnect_sender` o `purchase_number`, desactivadas salvo autorización local individual del titular |
 | Suspender o reactivar entregas | `pause_webhook`, `resume_webhook` |
 | Subir y enviar un archivo temporal | `send_channel_file` |
 | Abrir sesión de alta, iniciar OAuth, conectar o terminar registro | `get_onboarding_session`, `start_onboarding_oauth`, `connect_onboarding_channel`, `complete_whatsapp_signup` |
@@ -234,4 +233,8 @@ Revisé también el explorador del panel (`79e9e64`, CustomerApiModule) y n8n (`
 
 La configuración de sesiones figura en el README. Los ejemplos de entrada están en los esquemas de `tools/list`. El filtro de conversación busca por contacto o asunto dentro de la página. La paginación del MCP respeta el cursor de la API y solo almacena el excedente local ya autorizado.
 
-Las 104 operaciones públicas corresponden a 100 rutas directas y cuatro alias. Hay 92 nombres de herramienta entre todas las configuraciones, incluida la consulta local de contactos. La instalación predeterminada no habilita sesión de visitante, finalización mediante credenciales locales ni operaciones con autorización individual. El catálogo de pruebas comprueba las rutas concretas y las dos operaciones sensibles por separado.
+De las 104 rutas públicas, el MCP cubre 98 directamente y cuatro mediante sus operaciones canónicas. Hay 90 herramientas entre todas las configuraciones, incluida la consulta local de contactos.
+
+## Exclusiones de producto
+
+Benjamin reservó dos operaciones para el portal. Desconectar un remitente interrumpe el canal y puede desconectar integraciones asociadas. Comprar un número genera un cargo inicial y pagos recurrentes. El MCP no ofrece ninguna de las dos acciones, incluso con una llave de organización sin restricciones. Siguen disponibles las consultas de estado con `get_sender_health` y las cotizaciones con `search_available_numbers`.

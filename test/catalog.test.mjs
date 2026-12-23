@@ -31,7 +31,7 @@ const fixture = async (t, env, fetch) => {
     assert.equal(Boolean(result.isError), error, name + " " + (result.isError ? result.content[0].text : "unexpected success"));
     return JSON.parse(result.content[0].text);
   };
-  return { call, file, tools: (await client.listTools()).tools };
+  return { call, client, file, tools: (await client.listTools()).tools };
 };
 
 // Independent expectations for method, concrete path and required fields, including defaults and transformed inputs.
@@ -242,56 +242,34 @@ const purchase = {
 const disconnect = { action: "disconnect_sender", account_id: from };
 
 for (const operation of [purchase, disconnect]) {
-  test(operation.action + " is hidden by default and requires the exact local grant once, even across restarts", async t => {
-    const dir = await mkdtemp(join(tmpdir(), "owner-test-"));
+  test(operation.action + " cannot be discovered or invoked, even with a former approval file", async t => {
+    const dir = await mkdtemp(join(tmpdir(), "exclusion-test-"));
     t.after(() => rm(dir, { recursive: true, force: true }));
     const file = join(dir, "approval.json");
-    const env = { EASYHOOK_APPROVAL_FILE: file };
-    const me = { tenant_id: "demo", api_key_id: "local" };
-    const grant = { ...me, operation, expires_at: new Date(Date.now() + 60000).toISOString() };
-    const catalog = env => createServer(loadConfig({ EASYHOOK_API_KEY: "local", EASYHOOK_CONTACT_ACCESS: "organization", ...env }));
-    const writes = [];
-    let identity = { ...me, tenant_id: "other" };
-    const mock = async (url, init) => {
-      if (url.pathname === "/v1/me") return Response.json(identity);
-      writes.push([url.pathname, init]);
-      return Response.json({ ok: true });
-    };
-    const initial = await fixture(t, {}, mock);
-    assert.ok(!initial.tools.some(x => x.name === operation.action));
-    await writeFile(file, JSON.stringify(grant));
-    const locked = await fixture(t, { ...env, EASYHOOK_LOCK_SENDER: "true" }, mock);
-    assert.ok(!locked.tools.some(x => x.name === operation.action));
-    const { tools, call } = await fixture(t, env, mock);
-    const tool = tools.find(x => x.name === operation.action);
-    assert.equal(tool.annotations.destructiveHint, true);
-    const args = tool.inputSchema.examples[0];
-    await call(tool.name, { confirm_target: "other" }, true);
-    await call(tool.name, args, true);
-    identity = { ...me, api_key_id: "other" };
-    await call(tool.name, args, true);
-    assert.equal(writes.length, 0);
-    identity = me;
-    await call(tool.name, args);
-    await call(tool.name, args, true);
-    const restarted = await fixture(t, env, mock);
-    await restarted.call(tool.name, args, true);
-    assert.equal(writes.length, 1);
-    const [[path, init]] = writes;
-    if (operation === purchase) {
-      const { action, idempotency_key, ...expected } = operation;
-      assert.equal(init.method, "POST");
-      assert.equal(path, "/v1/telecom/numbers/orders");
-      assert.equal(new Headers(init.headers).get("idempotency-key"), idempotency_key);
-      assert.deepEqual(JSON.parse(init.body), expected);
-    } else {
-      assert.equal(init.method, "DELETE");
-      assert.equal(path, "/v1/senders/" + from);
+    await writeFile(file, JSON.stringify({
+      tenant_id: "demo", api_key_id: "local", operation,
+      expires_at: new Date(Date.now() + 60000).toISOString(),
+    }));
+    let requests = 0;
+    for (const mode of [
+      { EASYHOOK_CONTACT_ACCESS: "allowlist", EASYHOOK_ALLOWED_TO: to },
+      { EASYHOOK_LOCK_SENDER: "true" },
+      { EASYHOOK_LOCK_SENDER: "false" },
+    ]) {
+      const { tools, client } = await fixture(t, { ...mode, EASYHOOK_APPROVAL_FILE: file }, async () => {
+        requests++;
+        return Response.json({ tenant_id: "demo", api_key_id: "local" });
+      });
+      assert.ok(!tools.some(tool => tool.name === operation.action));
+      assert.equal(tools.find(tool => tool.name === "search_available_numbers").annotations.readOnlyHint, true);
+      const result = await client.callTool({
+        name: operation.action,
+        arguments: { confirm_target: operation.account_id ?? operation.phone_number },
+      });
+      assert.equal(result.isError, true);
+      assert.match(result.content[0].text, /Tool .* not found/);
     }
-    await writeFile(file, JSON.stringify({ ...grant, expires_at: "2020-01-01T00:00:00Z" }));
-    assert.ok(!(await fixture(t, env, mock)).tools.some(x => x.name === tool.name));
-    await writeFile(file, JSON.stringify({ ...grant, operation: { ...operation, tenant_id: "other" } }));
-    assert.throws(() => catalog(env), /Invalid EASYHOOK_APPROVAL_FILE/);
+    assert.equal(requests, 0);
   });
 }
 
@@ -320,8 +298,6 @@ test("public route inventory matches catalog contracts, variants and canonical r
     direct.add(route);
   }
   for (const [, method, path] of routes) if (method !== "LOCAL") cover(method + " /v1" + path);
-  cover("DELETE /v1/senders/12025550100");
-  cover("POST /v1/telecom/numbers/orders");
   const { call } = await fixture(t, {}, async (url, init) => {
     cover(init.method + " " + url.pathname);
     const body = init.body && JSON.parse(init.body);
@@ -346,10 +322,15 @@ test("public route inventory matches catalog contracts, variants and canonical r
   await call("get_live_chat_messages", { conversation_id });
   await call("send_live_chat_message", { conversation_id, body: "Test", client_message_id: "visitor-01" });
   await call("update_live_chat_message", { conversation_id, action: "typing", client_action_id: "visitor-02" });
-  assert.deepEqual(endpoints.filter(e => !direct.has(e)).sort(), [
+  const portalOnly = ["DELETE /v1/senders/:accountId", "POST /v1/telecom/numbers/orders"];
+  assert.deepEqual(endpoints.filter(e => !direct.has(e) && !portalOnly.includes(e)).sort(), [
     "POST /v1/messages/channel/media", "POST /v1/messages/channel/text", "POST /v1/messages/send", "POST /v1/messages/sms",
   ]);
-  assert.equal(direct.size, 100);
+  for (const route of portalOnly) {
+    assert.ok(endpoints.includes(route));
+    assert.ok(!direct.has(route));
+  }
+  assert.equal(direct.size, 98);
 });
 
 test("inbox and visitor previews retain attachment IDs and pagination, verbose restores full text", async t => {
