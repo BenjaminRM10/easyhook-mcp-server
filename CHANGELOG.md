@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.0 (draft, pending approval)
+## 0.9.0
 
 - Discover the right tool from its title, usage guidance and example inputs. Failures include a corrective hint and the next tool where applicable. Easyhook error codes and request IDs remain available.
 - Search conversation pages by contact or subject, filter messages for attachments and download a PDF by media ID. Long text is previewed by default. Use `verbose: true` for full text and follow `pagination.next_cursor` even after an empty filtered page.

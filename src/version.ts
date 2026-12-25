@@ -10,7 +10,7 @@ function readPackageVersion(): string {
   } catch {
     // Fallback if package.json cannot be read
   }
-  return "0.8.0";
+  return "0.9.0";
 }
 
 export const SERVER_VERSION = readPackageVersion();
