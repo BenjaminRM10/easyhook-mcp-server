@@ -41,7 +41,7 @@ export function registerConversationTools(server: McpServer, client: EasyhookCli
       if (!isRecord(response) || !Array.isArray(response.conversations)) return response;
       const needle = search?.toLowerCase();
       const matches = response.conversations.filter(row => !needle || [
-        row.contact.id, row.contact.name, row.contact.phone, row.contact.configured_name, row.subject,
+        row.contact.id, row.contact.name, row.contact.saved_name, row.contact.profile_name, row.contact.phone, row.contact.configured_name, row.subject,
       ].some(value => typeof value === "string" && value.toLowerCase().includes(needle)));
       const pagination = { ...(isRecord(response.pagination) ? response.pagination : {}), returned: Math.min(limit, matches.length) };
       if (matches.length > limit) {
